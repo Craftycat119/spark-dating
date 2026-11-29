@@ -534,7 +534,7 @@ function renderAuth(mode = "login") {
           <a class="chip" href="#/guide">Как это работает</a>
           ${state.config.telegram_bot_username && !tgApp()?.initData ? `<a class="chip tg-chip" href="https://t.me/${encodeURIComponent(state.config.telegram_bot_username)}" target="_blank" rel="noopener">${icons.send} Перейти в Telegram</a>` : ""}
         </div>
-        <div class="hero-foot"><a href="#/help">Поддержка</a><a href="#/ads">Реклама в COFI</a><span class="lang-pick" translate="no">${[["ru", "RU"], ["uk", "UA"], ["en", "EN"]].map(([k, l]) => `<button class="lang-toggle${getLang() === k ? " on" : ""}" data-lang-set="${k}" aria-pressed="${getLang() === k}">${l}</button>`).join("")}</span></div>
+        <div class="hero-foot"><a href="#/help">Поддержка</a><a href="#/ads">Реклама в COFI</a><span class="lang-pick" translate="no">${[["ru", "RU"], ["uk", "UK"], ["en", "EN"]].map(([k, l]) => `<button class="lang-toggle${getLang() === k ? " on" : ""}" data-lang-set="${k}" aria-pressed="${getLang() === k}">${l}</button>`).join("")}</span></div>
       </div>
     </section>
 ${sheet}`, { nav: false, cls: "auth" });
