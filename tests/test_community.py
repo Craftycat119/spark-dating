@@ -77,3 +77,12 @@ def test_general_topic_number_one(monkeypatch):
     general = _msg("/chatid", topic=None)
     general["message"]["chat"]["is_forum"] = True
     assert "TELEGRAM_COMMUNITY_TOPIC_ID=1" in telegram_bot.handle_update(general)[0][1]["text"]
+
+
+def test_anonymous_admin_gets_ids(monkeypatch):
+    monkeypatch.setattr(settings, "telegram_community_chat_id", str(GROUP))
+    monkeypatch.setattr(telegram_bot, "api", lambda m, p=None, timeout=15: {"result": {"status": "member"}})
+    m = _msg("/chatid", topic=None)
+    m["message"]["from"] = {"id": 1087968824, "is_bot": True, "username": "GroupAnonymousBot"}
+    m["message"]["sender_chat"] = {"id": GROUP, "type": "supergroup"}
+    assert "ID этой группы" in telegram_bot.handle_update(m)[0][1]["text"]

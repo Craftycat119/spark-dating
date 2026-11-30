@@ -324,7 +324,9 @@ def _community_update(msg: dict, cmd: str) -> list[tuple[str, dict]]:
     chat_id = msg["chat"]["id"]
     topic = msg.get("message_thread_id") if msg.get("is_topic_message") else None
     if cmd in ("/chatid", "/id"):
-        if _is_group_admin(chat_id, (msg.get("from") or {}).get("id")):
+        # анонимный администратор пишет от имени самой группы (sender_chat — эта группа)
+        anon_admin = (msg.get("sender_chat") or {}).get("id") == chat_id
+        if anon_admin or _is_group_admin(chat_id, (msg.get("from") or {}).get("id")):
             return [("sendMessage", _chat_id_reply(msg["chat"], topic))]
         return []
     if cmd not in COMMUNITY_COMMANDS:
