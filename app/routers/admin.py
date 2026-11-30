@@ -492,6 +492,33 @@ def broadcast_audience(_: User = Depends(admin_user), db: Session = Depends(get_
             "ads": len(_bc_audience(db, True, "ads"))}
 
 
+class CommunityIn(BaseModel):
+    pin: bool = False
+
+
+@router.get("/community")
+def community_info(_: User = Depends(admin_user)):
+    """Настроено ли сообщество COFI в Telegram (для кнопки в админке)."""
+    return {"chat_id": settings.telegram_community_chat_id or None, "topic_id": settings.telegram_community_topic_id or None,
+            "bot": push.enabled()}
+
+
+@router.post("/community/post")
+def community_post(data: CommunityIn, _: User = Depends(admin_user)):
+    """Опубликовать карточку COFI (кнопки: мини-приложение, бот, сайт) в теме сообщества и по желанию закрепить."""
+    from .. import telegram_bot
+
+    if not push.enabled():
+        raise HTTPException(503, "Telegram-бот не настроен: укажите TELEGRAM_BOT_TOKEN в .env")
+    try:
+        mid = telegram_bot.post_community_card(pin=data.pin)
+    except RuntimeError as ex:
+        raise HTTPException(422, str(ex)) from None
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"Telegram не принял сообщение: {ex}. Бот должен быть участником группы, для закрепа — администратором") from None
+    return {"status": "ok", "message_id": mid}
+
+
 @router.post("/broadcast")
 def broadcast(background: BackgroundTasks, subject: str = Form(..., min_length=1, max_length=200),
               body: str = Form(..., min_length=1, max_length=3900), everyone: bool = Form(False),

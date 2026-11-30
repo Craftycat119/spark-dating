@@ -110,6 +110,11 @@ class Settings:
     telegram_complaints_chat_id: str = os.environ.get("TELEGRAM_COMPLAINTS_CHAT_ID", "")
     # Сообщения рекламодателей — отдельно (пусто — в TELEGRAM_ADMIN_CHAT_ID)
     telegram_ads_chat_id: str = os.environ.get("TELEGRAM_ADS_CHAT_ID", "")
+    # Сообщество COFI в Telegram (группа с темами): в нём бот рекламирует COFI карточкой с кнопками
+    # «Открыть мини-приложение», «Написать боту», «Сайт». Поддержку и служебные сообщения туда не шлёт.
+    telegram_community_chat_id: str = os.environ.get("TELEGRAM_COMMUNITY_CHAT_ID", "").strip()
+    # Тема (топик) сообщества, где живёт бот: в остальных темах он молчит. Пусто — отвечает в любой теме
+    telegram_community_topic_id: str = os.environ.get("TELEGRAM_COMMUNITY_TOPIC_ID", "").strip()
     # Куда ведёт кнопка «Написать в Telegram» у питомцев, если у объявления не указан свой контакт: @username или t.me/…
     telegram_pets_contact: str = os.environ.get("TELEGRAM_PETS_CONTACT", "")
 

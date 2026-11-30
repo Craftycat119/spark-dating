@@ -2,7 +2,7 @@ window.__cofiBooted = true; // для boot-guard.js
 import { api, connectSocket, on } from "./api.js";
 import "./theme.js";
 import { icons } from "./icons.js";
-import { $, $$, confirmDialog, esc, toast } from "./ui.js";
+import { $, $$, confirmDialog, esc, h, toast } from "./ui.js";
 
 const view = $("#view");
 const drawer = $("#drawer");
@@ -818,6 +818,7 @@ function mail() {
     <h2 style="margin-top:36px">Отправленные</h2>
     <div class="bc-list"><p class="muted">Загрузка…</p></div>`;
   loadBroadcasts();
+  loadCommunity();
   const fileIn = $("input[name=image]", view), prev = $(".bc-preview", view);
   fileIn.onchange = () => {
     const file = fileIn.files[0];
@@ -1074,4 +1075,34 @@ async function loadFeedAds() {
       try { await api.del(`/api/admin/feed-ads/${a.id}`); loadFeedAds(); } catch (ex) { toast(ex.message, { error: true }); }
     };
   });
+}
+
+// Сообщество COFI в Telegram: карточка с кнопками «Открыть COFI», «Написать боту», «Сайт»
+async function loadCommunity() {
+  const form = $("form", view);
+  if (!form || $("[data-community]", view)) return;
+  const box = h(`<section class="stack" data-community style="max-width:560px;margin:0 0 28px">
+    <h2 style="margin:0">Сообщество в Telegram</h2><p class="muted small">Загрузка…</p></section>`);
+  form.before(box);
+  let c;
+  try { c = await api.get("/api/admin/community"); } catch { box.remove(); return; }
+  if (!c.chat_id) {
+    box.innerHTML = `<h2 style="margin:0">Сообщество в Telegram</h2>
+      <p class="muted small">Не настроено. Добавьте бота в группу-сообщество, напишите в нужной теме <code>/chatid</code> (бот ответит администратору),
+      впишите в <code>/opt/cofi/.env</code> строки <code>TELEGRAM_COMMUNITY_CHAT_ID=…</code> и <code>TELEGRAM_COMMUNITY_TOPIC_ID=…</code> и перезапустите сервер.</p>`;
+    return;
+  }
+  box.innerHTML = `<h2 style="margin:0">Сообщество в Telegram</h2>
+    <p class="muted small">Группа ${esc(c.chat_id)}${c.topic_id ? `, тема ${esc(c.topic_id)}` : ""}. В теме участники могут написать <code>/cofi</code> —
+    бот пришлёт карточку с кнопками «Открыть COFI», «Написать боту» и «Сайт» (не чаще раза в 5 минут).</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button class="btn" data-post>Опубликовать карточку</button>
+      <button class="btn quiet" data-post-pin>Опубликовать и закрепить</button>
+    </div>`;
+  const post = async (pin) => {
+    try { await api.post("/api/admin/community/post", { pin }); toast(pin ? "Карточка опубликована и закреплена" : "Карточка опубликована"); }
+    catch (ex) { toast(ex.message, { error: true }); }
+  };
+  $("[data-post]", box).onclick = () => post(false);
+  $("[data-post-pin]", box).onclick = () => post(true);
 }

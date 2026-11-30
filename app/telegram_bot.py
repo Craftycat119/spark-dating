@@ -258,9 +258,94 @@ def resolve_chats(db, value: str) -> list:
     return out
 
 
-def _chat_id_reply(chat: dict) -> dict:
-    return {"chat_id": chat["id"], "text": f"ID этой группы: {chat['id']}\n\nВпишите его в .env, например:\n"
-            f"TELEGRAM_SUPPORT_CHAT_ID={chat['id']}\nи перезапустите сервер COFI. Ссылки-приглашения t.me/+… для этого не подходят."}
+def _chat_id_reply(chat: dict, topic: int | None = None) -> dict:
+    text = (f"ID этой группы: {chat['id']}\n\nВпишите его в .env, например:\n"
+            f"TELEGRAM_SUPPORT_CHAT_ID={chat['id']} — для обращений в поддержку,\n"
+            f"TELEGRAM_COMMUNITY_CHAT_ID={chat['id']} — если это сообщество COFI, где бот рекламирует приложение.")
+    if topic:
+        text += f"\n\nID этой темы: {topic}\nTELEGRAM_COMMUNITY_TOPIC_ID={topic} — чтобы бот отвечал только в ней."
+    text += "\n\nПотом перезапустите сервер COFI. Ссылки-приглашения t.me/+… для этого не подходят."
+    out = {"chat_id": chat["id"], "text": text}
+    if topic:
+        out["message_thread_id"] = topic
+    return out
+
+
+# ---------- Сообщество COFI в Telegram ----------
+COMMUNITY_COMMANDS = ("/start", "/cofi", "/app", "/bot")
+COMMUNITY_COOLDOWN = 300  # карточка в теме — не чаще раза в 5 минут, чтобы участники не превратили её в спам
+_community_last: dict[tuple, float] = {}
+
+COMMUNITY_TEXT = (
+    f"☕ {settings.app_name} — знакомства и дружба по общим интересам\n\n"
+    "Отметьте, что любите, и мы покажем людей рядом с похожими интересами. Фото каждого проверено по лицу, "
+    "а написать можно только после взаимной симпатии.\n\n"
+    "👇 Откройте COFI прямо в Telegram — без почты и пароля"
+)
+
+
+def is_community(chat_id) -> bool:
+    return bool(settings.telegram_community_chat_id) and str(chat_id) == settings.telegram_community_chat_id
+
+
+def community_card(chat_id, topic: int | None = None) -> dict:
+    """Карточка COFI для сообщества: в группах кнопки мини-приложения работают только ссылкой t.me/<бот>?startapp."""
+    bot = (bot_username() or settings.telegram_bot_username).lstrip("@")
+    rows = []
+    if bot:
+        rows.append([{"text": "🚀 Открыть COFI", "url": f"https://t.me/{bot}?startapp=community"}])
+        rows.append([{"text": "💬 Написать боту", "url": f"https://t.me/{bot}?start=community"}])
+    if settings.base_url.startswith("https://"):
+        rows.append([{"text": f"🌐 {settings.base_url.removeprefix('https://').rstrip('/')}", "url": settings.base_url}])
+    out = {"chat_id": chat_id, "text": COMMUNITY_TEXT, "reply_markup": {"inline_keyboard": rows}}
+    if topic:
+        out["message_thread_id"] = topic
+    return out
+
+
+def _community_topic() -> int | None:
+    t = settings.telegram_community_topic_id
+    return int(t) if t.lstrip("-").isdigit() else None
+
+
+def _is_group_admin(chat_id, user_id) -> bool:
+    try:
+        st = (api("getChatMember", {"chat_id": chat_id, "user_id": user_id}).get("result") or {}).get("status")
+    except Exception:  # noqa: BLE001 — не смогли проверить: считаем, что не админ
+        return False
+    return st in ("creator", "administrator")
+
+
+def _community_update(msg: dict, cmd: str) -> list[tuple[str, dict]]:
+    """Сообщество: на /cofi и /start — карточка COFI в нужной теме; id чата и темы — только администраторам группы."""
+    chat_id = msg["chat"]["id"]
+    topic = msg.get("message_thread_id") if msg.get("is_topic_message") else None
+    if cmd in ("/chatid", "/id"):
+        if _is_group_admin(chat_id, (msg.get("from") or {}).get("id")):
+            return [("sendMessage", _chat_id_reply(msg["chat"], topic))]
+        return []
+    if cmd not in COMMUNITY_COMMANDS:
+        return []
+    want = _community_topic()
+    if want and topic != want:
+        return []  # в чужих темах бот молчит
+    key = (chat_id, topic)
+    now = time.time()
+    if now - _community_last.get(key, 0) < COMMUNITY_COOLDOWN:
+        return []
+    _community_last[key] = now
+    return [("sendMessage", community_card(chat_id, topic))]
+
+
+def post_community_card(pin: bool = False) -> int:
+    """Опубликовать карточку COFI в теме сообщества (из админки). Возвращает номер сообщения."""
+    if not settings.telegram_community_chat_id:
+        raise RuntimeError("Сообщество не настроено: впишите TELEGRAM_COMMUNITY_CHAT_ID в .env и перезапустите сервер")
+    res = api("sendMessage", community_card(settings.telegram_community_chat_id, _community_topic()))
+    mid = (res.get("result") or {}).get("message_id")
+    if pin and mid:
+        api("pinChatMessage", {"chat_id": settings.telegram_community_chat_id, "message_id": mid, "disable_notification": True})
+    return mid
 
 
 SERVICE_KEYS = ("pinned_message", "new_chat_members", "left_chat_member", "new_chat_title", "new_chat_photo", "delete_chat_photo",
@@ -274,13 +359,18 @@ def handle_update(upd: dict) -> list[tuple[str, dict]]:
     calls: list[tuple[str, dict]] = []
     if member := upd.get("my_chat_member"):  # бота добавили в группу: сразу подсказываем её id для .env
         chat = member.get("chat") or {}
-        if chat.get("type") in ("group", "supergroup", "channel") and (member.get("new_chat_member") or {}).get("status") in ("member", "administrator"):
+        if chat.get("type") in ("group", "supergroup", "channel") and (member.get("new_chat_member") or {}).get("status") in ("member", "administrator") \
+                and not is_community(chat.get("id")):  # в сообществе служебных подсказок участникам не показываем
             calls.append(("sendMessage", _chat_id_reply(chat)))
         return calls
     if (msg := upd.get("message")) and msg.get("chat", {}).get("type") in ("group", "supergroup"):
+        cmd = (msg.get("text") or "").split()[0].split("@")[0].lower() if (msg.get("text") or "").strip() else ""
+        if is_community(msg["chat"]["id"]):  # сообщество COFI: карточка с кнопками, остальная переписка — не наша
+            return _community_update(msg, cmd)
         # в группах отвечаем только на /chatid и /start — переписку участников не трогаем
-        if (msg.get("text") or "").split("@")[0].strip() in ("/chatid", "/start", "/id"):
-            calls.append(("sendMessage", _chat_id_reply(msg["chat"])))
+        if cmd in ("/chatid", "/start", "/id"):
+            topic = msg.get("message_thread_id") if msg.get("is_topic_message") else None
+            calls.append(("sendMessage", _chat_id_reply(msg["chat"], topic)))
         elif msg.get("reply_to_message"):
             from .telegram_support import from_group
 
