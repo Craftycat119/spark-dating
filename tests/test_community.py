@@ -57,3 +57,23 @@ def test_admin_posts_and_pins_card(monkeypatch):
     assert [m for m, _ in sent] == ["sendMessage", "pinChatMessage"] and sent[0][1]["message_thread_id"] == TOPIC
     monkeypatch.setattr(settings, "telegram_community_chat_id", "")
     assert boss.post("/api/admin/community/post", json={}).status_code == 422  # не настроено — понятная ошибка
+
+
+def test_general_topic_number_one(monkeypatch):
+    """Тема «Основа» — переименованная общая (General): ссылка t.me/c/…/1/…, у сообщений нет номера темы."""
+    monkeypatch.setattr(settings, "telegram_community_chat_id", str(GROUP))
+    monkeypatch.setattr(settings, "telegram_community_topic_id", "1")
+    monkeypatch.setattr(telegram_bot, "_bot_username", "cofi_bot")
+    telegram_bot._community_last.clear()
+    general = _msg("/cofi", topic=None)
+    general["message"]["chat"]["is_forum"] = True
+    card = telegram_bot.handle_update(general)[0][1]
+    assert "message_thread_id" not in card  # в общую тему — без номера темы
+    telegram_bot._community_last.clear()
+    other = _msg("/cofi", topic=17)
+    other["message"]["chat"]["is_forum"] = True
+    assert telegram_bot.handle_update(other) == []  # «Барахолка» и прочие — молчим
+    monkeypatch.setattr(telegram_bot, "api", lambda m, p=None, timeout=15: {"result": {"status": "creator"}})
+    general = _msg("/chatid", topic=None)
+    general["message"]["chat"]["is_forum"] = True
+    assert "TELEGRAM_COMMUNITY_TOPIC_ID=1" in telegram_bot.handle_update(general)[0][1]["text"]

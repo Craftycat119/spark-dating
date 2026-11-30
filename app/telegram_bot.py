@@ -264,6 +264,8 @@ def _chat_id_reply(chat: dict, topic: int | None = None) -> dict:
             f"TELEGRAM_COMMUNITY_CHAT_ID={chat['id']} — если это сообщество COFI, где бот рекламирует приложение.")
     if topic:
         text += f"\n\nID этой темы: {topic}\nTELEGRAM_COMMUNITY_TOPIC_ID={topic} — чтобы бот отвечал только в ней."
+    elif chat.get("is_forum"):  # общая тема (General) — у её сообщений нет номера темы, в ссылках это 1
+        text += "\n\nЭто общая тема группы (General), её номер — 1:\nTELEGRAM_COMMUNITY_TOPIC_ID=1 — чтобы бот отвечал только в ней."
     text += "\n\nПотом перезапустите сервер COFI. Ссылки-приглашения t.me/+… для этого не подходят."
     out = {"chat_id": chat["id"], "text": text}
     if topic:
@@ -273,6 +275,7 @@ def _chat_id_reply(chat: dict, topic: int | None = None) -> dict:
 
 # ---------- Сообщество COFI в Telegram ----------
 COMMUNITY_COMMANDS = ("/start", "/cofi", "/app", "/bot")
+GENERAL_TOPIC = 1  # общая тема (General) форума: в ссылках t.me/c/<группа>/1/…, у её сообщений нет message_thread_id
 COMMUNITY_COOLDOWN = 300  # карточка в теме — не чаще раза в 5 минут, чтобы участники не превратили её в спам
 _community_last: dict[tuple, float] = {}
 
@@ -298,7 +301,7 @@ def community_card(chat_id, topic: int | None = None) -> dict:
     if settings.base_url.startswith("https://"):
         rows.append([{"text": f"🌐 {settings.base_url.removeprefix('https://').rstrip('/')}", "url": settings.base_url}])
     out = {"chat_id": chat_id, "text": COMMUNITY_TEXT, "reply_markup": {"inline_keyboard": rows}}
-    if topic:
+    if topic and topic != GENERAL_TOPIC:  # в общую тему пишут без номера темы
         out["message_thread_id"] = topic
     return out
 
@@ -327,7 +330,8 @@ def _community_update(msg: dict, cmd: str) -> list[tuple[str, dict]]:
     if cmd not in COMMUNITY_COMMANDS:
         return []
     want = _community_topic()
-    if want and topic != want:
+    here = topic or (GENERAL_TOPIC if msg["chat"].get("is_forum") else None)  # сообщение без темы в форуме — из общей
+    if want and here != want:
         return []  # в чужих темах бот молчит
     key = (chat_id, topic)
     now = time.time()
