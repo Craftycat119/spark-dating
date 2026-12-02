@@ -65,6 +65,74 @@ def _text(b: Broadcast) -> str:
     return compose(b.subject, b.body, b.advertiser if b.kind == "ads" else None)
 
 
+CAPTION_MAX = 1024  # подпись к видео в Telegram короче обычного сообщения
+
+
+def video_url(b: Broadcast) -> str | None:
+    base = settings.public_image_url or settings.base_url.rstrip("/")
+    if not b.video_name or not base.startswith("https://"):
+        return None
+    return f"{base}/pub/broadcast/{b.video_name}"
+
+
+def _video_payload(b: Broadcast, chat_id: int, with_text: bool) -> dict:
+    """Видео рассылки: по file_id, если Telegram его уже знает, иначе по публичной ссылке (до 20 МБ)."""
+    from .push import _open_button
+
+    p: dict = {"chat_id": chat_id, "video": b.video_file_id or video_url(b), "supports_streaming": True}
+    if with_text:
+        p.update(caption=_text(b), parse_mode="HTML")
+        btn = _open_button("Открыть COFI")
+        if btn:
+            p["reply_markup"] = {"inline_keyboard": [[btn]]}
+    return p
+
+
+def caption_fits(b: Broadcast) -> bool:
+    return len(_text(b)) <= CAPTION_MAX
+
+
+def deliver(b: Broadcast, chat_id: int, quiet: bool = False) -> tuple[int | None, int | None, str]:
+    """Одна рассылка одному человеку → (id главного сообщения, id отдельного текста или None, ошибка).
+    С видео: короткий текст — подписью к видео (одно сообщение), длинный — видео и следом текст."""
+    if not b.video_name:
+        p = _payload(b, chat_id)
+        if quiet:
+            p["disable_notification"] = True
+        res, err = _request("sendMessage", p)
+        return (res or {}).get("result", {}).get("message_id"), None, err
+    fits = caption_fits(b)
+    p = _video_payload(b, chat_id, fits)
+    if quiet:
+        p["disable_notification"] = True
+    res, err = _request("sendVideo", p)
+    result = (res or {}).get("result") or {}
+    mid = result.get("message_id")
+    if not mid:
+        return None, None, err
+    fid = (result.get("video") or result.get("animation") or result.get("document") or {}).get("file_id")
+    if fid and not b.video_file_id:
+        b.video_file_id = fid  # следующим — по file_id: Telegram не скачивает видео заново
+    if fits:
+        return mid, None, ""
+    time.sleep(PAUSE)
+    t = _payload(b, chat_id)
+    t["link_preview_options"] = {"is_disabled": True}
+    if quiet:
+        t["disable_notification"] = True
+    res2, _ = _request("sendMessage", t)
+    return mid, (res2 or {}).get("result", {}).get("message_id"), ""
+
+
+def _remember_extra(b: Broadcast, chat_id: int, extra: int | None) -> None:
+    extras = json.loads(b.extra_mids or "{}")
+    if extra:
+        extras[str(chat_id)] = extra
+    else:
+        extras.pop(str(chat_id), None)
+    b.extra_mids = json.dumps(extras)
+
+
 def image_url(b: Broadcast) -> str | None:
     """Публичная https-ссылка на картинку — Telegram скачивает её для превью. Локально (http) превью не будет."""
     base = settings.public_image_url or settings.base_url.rstrip("/")
@@ -205,10 +273,10 @@ def deliver_to_newcomer(chat_id: int | None, delay: float = 2.0, recheck: bool =
         old = delivered.get(str(chat_id))
         if old and (not recheck or time.time() - _last_repin.get(chat_id, 0) < REPIN_EVERY):
             return
-        res = _call("sendMessage", _payload(b, chat_id))
-        mid = (res or {}).get("result", {}).get("message_id")
+        mid, extra, _ = deliver(b, chat_id)
         if not mid:
             return
+        _remember_extra(b, chat_id, extra)
         if old:
             _call("unpinChatMessage", {"chat_id": chat_id, "message_id": old})  # прежняя копия, если она ещё есть
             _last_repin[chat_id] = time.time()
@@ -238,13 +306,11 @@ def send(broadcast_id: int, chats: list[int]) -> None:
                 if age is not None and age < 18:
                     failures[str(chat)] = "under 18: реклама не отправлена"
                     continue
-            p = _payload(b, chat)
-            if chat in quiet:
-                p["disable_notification"] = True  # уведомления выключены — сообщение придёт без звука
-            res, err = _request("sendMessage", p)
-            mid = (res or {}).get("result", {}).get("message_id")
+            # уведомления выключены — сообщение придёт без звука
+            mid, extra, err = deliver(b, chat, chat in quiet)
             if mid:
                 delivered[str(chat)] = mid
+                _remember_extra(b, chat, extra)
                 failures.pop(str(chat), None)
                 if b.pin or b.newcomers:
                     time.sleep(PAUSE)
@@ -265,10 +331,18 @@ def edit(broadcast_id: int) -> None:
         if not b:
             return
         b.edited_at = utcnow()  # до отправки: от неё зависит адрес картинки (?v=), Telegram скачает её заново
+        extras = json.loads(b.extra_mids or "{}")
         for chat, mid in json.loads(b.deliveries or "{}").items():
-            p = _payload(b, int(chat))
-            p["message_id"] = mid
-            _call("editMessageText", p)
+            if b.video_name and str(chat) not in extras:  # текст — подпись к видео
+                p = _video_payload(b, int(chat), True)
+                _call("editMessageCaption", {k: v for k, v in p.items() if k in ("chat_id", "caption", "parse_mode", "reply_markup")}
+                      | {"message_id": mid})
+            else:
+                p = _payload(b, int(chat))
+                if b.video_name:
+                    p["link_preview_options"] = {"is_disabled": True}
+                p["message_id"] = extras.get(str(chat), mid)
+                _call("editMessageText", p)
             time.sleep(PAUSE)
         db.commit()
 
@@ -279,8 +353,12 @@ def delete(broadcast_id: int) -> None:
         b = db.get(Broadcast, broadcast_id)
         if not b:
             return
+        extras = json.loads(b.extra_mids or "{}")
         for chat, mid in json.loads(b.deliveries or "{}").items():
             _call("deleteMessage", {"chat_id": int(chat), "message_id": mid})
+            if str(chat) in extras:  # текст, пришедший отдельно от видео
+                time.sleep(PAUSE)
+                _call("deleteMessage", {"chat_id": int(chat), "message_id": extras[str(chat)]})
             time.sleep(PAUSE)
         b.status = "deleted"
         b.newcomers = False

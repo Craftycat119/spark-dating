@@ -524,7 +524,8 @@ def broadcast(background: BackgroundTasks, subject: str = Form(..., min_length=1
               body: str = Form(..., min_length=1, max_length=3900), everyone: bool = Form(False),
               pin: bool = Form(False), newcomers: bool = Form(False), only_new: bool = Form(False), loud: bool = Form(False),
               kind: str = Form("news"), advertiser: str = Form("", max_length=300),
-              image: UploadFile | None = File(None), _: User = Depends(admin_user), db: Session = Depends(get_db)):
+              image: UploadFile | None = File(None), video: UploadFile | None = File(None),
+              _: User = Depends(admin_user), db: Session = Depends(get_db)):
     """Новость через Telegram-бота: картинка (если есть) и текст — одним сообщением.
     Кто выключил уведомления в COFI, получает беззвучно, если не отмечено «со звуком всем» (loud)."""
     from .. import broadcasts
@@ -533,7 +534,11 @@ def broadcast(background: BackgroundTasks, subject: str = Form(..., min_length=1
     if not push.enabled():
         raise HTTPException(503, "Telegram-бот не настроен: укажите TELEGRAM_BOT_TOKEN в .env")
     data = BroadcastIn(subject=subject, body=body, everyone=everyone)
+    has_video = video is not None and bool(video.filename)
+    if has_video and image is not None and image.filename:
+        raise HTTPException(422, "Выберите что-то одно: картинку или видео")
     image_name = _save_broadcast_image(image) if image is not None and image.filename else None
+    video_name = _save_broadcast_video(video) if has_video else None
     kind = "ads" if kind == "ads" else "news"
     if kind == "ads":
         newcomers = only_new = False  # реклама не уходит автоматически новичкам: среди них могут быть подростки
@@ -542,7 +547,7 @@ def broadcast(background: BackgroundTasks, subject: str = Form(..., min_length=1
         chats = set()  # сейчас никому: пост только для новых пользователей
     if newcomers:  # «для новых» может быть только один пост — прежний перестаёт рассылаться новичкам
         db.execute(Broadcast.__table__.update().values(newcomers=False))
-    b = Broadcast(subject=data.subject.strip(), body=data.body.strip(), image_name=image_name, everyone=data.everyone,
+    b = Broadcast(subject=data.subject.strip(), body=data.body.strip(), image_name=image_name, video_name=video_name, everyone=data.everyone,
                   recipients=len(chats), pin=pin or newcomers, newcomers=newcomers, loud=loud, kind=kind,
                   advertiser=advertiser.strip() if kind == "ads" else "",
                   status="sending" if chats else "sent")
@@ -550,6 +555,46 @@ def broadcast(background: BackgroundTasks, subject: str = Form(..., min_length=1
     db.commit()
     background.add_task(broadcasts.send, b.id, sorted(chats))
     return {"status": "queued", "recipients": len(chats), "id": b.id}
+
+
+BROADCAST_VIDEO_MB = 20  # Telegram скачивает видео по ссылке только до 20 МБ
+
+
+def _save_broadcast_video(video: UploadFile) -> str:
+    """Видео рассылки → MP4 (H.264 + AAC, до 1080p), который играет в Telegram на любом телефоне. Не больше 20 МБ."""
+    import shutil
+    import subprocess
+    import uuid
+
+    if not storage.media_type(video.content_type, video.filename).startswith("video/"):
+        raise HTTPException(415, "Это не видео. Выберите файл MP4 или MOV")
+    rel = storage.save_media_stream(video, "broadcast", "video", 200)
+    src = settings.media_dir / rel
+    name = f"{uuid.uuid4().hex}.mp4"
+    dst = settings.media_dir / "broadcast" / name
+    ffmpeg = shutil.which("ffmpeg")
+    try:
+        if not ffmpeg:
+            raise HTTPException(503, "На сервере нет ffmpeg — видео не подготовить")
+        info = storage._probe(src)
+        dur = float((info.get("format") or {}).get("duration") or 0)
+        if not storage._stream(info, "video"):
+            raise HTTPException(415, "В файле нет видео")
+        # битрейт так, чтобы файл точно уложился в 20 МБ (с запасом), но не выше 4 Мбит/с
+        kbps = int(min(4000, max(600, (BROADCAST_VIDEO_MB * 8 * 1000 * 0.9) / max(dur, 1) - 128)))
+        args = storage._h264_args(1920, crf=23, preset="faster", fps=storage._fps(info), hdr=storage._is_hdr(info), maxrate=f"{kbps}k")
+        try:
+            subprocess.run([ffmpeg, "-nostdin", "-loglevel", "error", "-y", "-i", str(src), *args, str(dst)],
+                           check=True, timeout=1800, capture_output=True)
+        except (subprocess.SubprocessError, OSError) as exc:
+            dst.unlink(missing_ok=True)
+            raise HTTPException(422, "Не получилось обработать видео. Попробуйте другой файл") from exc
+        if dst.stat().st_size > BROADCAST_VIDEO_MB * 1024 * 1024:
+            dst.unlink(missing_ok=True)
+            raise HTTPException(413, f"Видео слишком длинное: после сжатия больше {BROADCAST_VIDEO_MB} МБ. Обрежьте его покороче")
+        return name
+    finally:
+        src.unlink(missing_ok=True)
 
 
 def _save_broadcast_image(image: UploadFile) -> str:
@@ -604,6 +649,7 @@ def _broadcast_out(b, db: Session | None = None) -> dict:
             "pin": b.pin, "newcomers": b.newcomers,
             "recipients": b.recipients, "sent": b.sent, "failed": b.failed,
             "image_url": f"/pub/broadcast/{b.image_name}" if b.image_name else None, "public_image": image_url(b),
+            "video_url": f"/pub/broadcast/{b.video_name}" if b.video_name else None,
             "created_at": _iso(b.created_at), "edited_at": _iso(b.edited_at),
             "can_delete": b.status == "sent" and (utcnow() - b.created_at).total_seconds() < 47 * 3600}
 
@@ -647,6 +693,16 @@ def broadcast_edit_full(bid: int, background: BackgroundTasks, subject: str = Fo
     if not b or b.status != "sent":
         raise HTTPException(404, "Рассылка не найдена или ещё отправляется")
     data = BroadcastEdit(subject=subject, body=body)
+    if b.video_name:
+        if image is not None and image.filename:
+            raise HTTPException(422, "У рассылки с видео картинку не поменять. Удалите её и отправьте новую")
+        import json as _json
+
+        from ..broadcasts import CAPTION_MAX, compose
+
+        text = compose(data.subject, data.body, b.advertiser if b.kind == "ads" else None)
+        if not _json.loads(b.extra_mids or "{}") and len(text) > CAPTION_MAX:
+            raise HTTPException(422, f"Текст под видео — до {CAPTION_MAX} символов вместе с заголовком. Сократите его")
     if image is not None and image.filename:
         b.image_name = _save_broadcast_image(image)  # новое имя файла — Telegram скачает новую картинку
     elif remove_image:

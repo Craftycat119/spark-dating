@@ -480,3 +480,73 @@ def test_pin_service_message_gets_no_second_greeting():
     assert telegram_bot.handle_update(pin) == []
     start = telegram_bot.handle_update({"message": {"message_id": 1, "chat": {"id": 4242, "type": "private"}, "from": {"id": 4242}, "text": "/start"}})
     assert len([c for c in start if c[0] == "sendMessage"]) == 1  # приветствие — один раз
+
+
+def test_broadcast_with_video(monkeypatch, tmp_path):
+    """Видео в рассылке: короткий текст — подписью, длинный — отдельным сообщением; file_id — один раз; правка и удаление."""
+    import json as _json
+    import shutil
+    import subprocess
+
+    import pytest
+
+    from app import broadcasts, telegram_bot
+    from app.database import SessionLocal
+    from app.models import Broadcast, User
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("нет ffmpeg")
+    calls = []
+
+    def bot(method, payload=None, timeout=15):
+        calls.append((method, payload))
+        res = {"message_id": 500 + len(calls)}
+        if method == "sendVideo":
+            res["video"] = {"file_id": "VID123"}
+        return {"ok": True, "result": res}
+
+    monkeypatch.setattr(settings, "telegram_bot_token", "x")
+    monkeypatch.setattr(settings, "base_url", "https://cofi.example")
+    monkeypatch.setattr(telegram_bot, "api", bot)
+    monkeypatch.setattr(broadcasts, "PAUSE", 0)
+    boss = make_user("boss@example.com", name="Андрей")
+    for i, tid in enumerate((7101, 7102)):
+        u = make_user(f"v{i}@x.io", name=f"Зритель{i}")
+        with SessionLocal() as db:
+            db.get(User, u.user_id).telegram_id = tid
+            db.commit()
+    src = tmp_path / "clip.mov"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:r=30", "-f", "lavfi", "-i", "sine",
+                    "-t", "2", "-c:v", "libx264", "-c:a", "aac", str(src)], check=True)
+    r = boss.post("/api/admin/broadcast", data={"subject": "Кофик", "body": "Короткий текст"},
+                  files={"video": ("clip.mov", src.read_bytes(), "video/quicktime")})
+    assert r.status_code == 200, r.text
+    sends = [p for m, p in calls if m == "sendVideo"]
+    assert len(sends) == 2 and sends[0]["video"].startswith("https://cofi.example/pub/broadcast/") and sends[1]["video"] == "VID123"
+    assert "Короткий текст" in sends[0]["caption"] and not [m for m, _ in calls if m == "sendMessage"]
+    b = boss.get("/api/admin/broadcasts").json()[0]
+    assert b["video_url"] and boss.get(b["video_url"]).headers["content-type"] == "video/mp4"
+    # правка — подписи под видео; картинку к видео не добавить
+    calls.clear()
+    assert boss.post(f"/api/admin/broadcasts/{b['id']}/edit", data={"subject": "Кофик", "body": "Новый текст"}).status_code == 200
+    assert [m for m, _ in calls] == ["editMessageCaption", "editMessageCaption"]
+    from conftest import jpeg_bytes
+
+    assert boss.post(f"/api/admin/broadcasts/{b['id']}/edit", data={"subject": "Кофик", "body": "x"},
+                     files={"image": ("a.jpg", jpeg_bytes(), "image/jpeg")}).status_code == 422
+    # длинный текст: видео + отдельное сообщение; удаление убирает оба
+    calls.clear()
+    boss.post("/api/admin/broadcast", data={"subject": "Длинно", "body": "Очень длинный текст. " * 80},
+              files={"video": ("clip.mov", src.read_bytes(), "video/quicktime")})
+    assert [m for m, _ in calls] == ["sendVideo", "sendMessage", "sendVideo", "sendMessage"]
+    with SessionLocal() as db:
+        long = db.query(Broadcast).order_by(Broadcast.id.desc()).first()
+        assert len(_json.loads(long.extra_mids)) == 2
+        lid = long.id
+    calls.clear()
+    boss.delete(f"/api/admin/broadcasts/{lid}")
+    assert [m for m, _ in calls].count("deleteMessage") == 4
+    # картинка и видео сразу — нельзя
+    assert boss.post("/api/admin/broadcast", data={"subject": "x", "body": "y"},
+                     files={"video": ("clip.mov", src.read_bytes(), "video/quicktime"),
+                            "image": ("a.jpg", jpeg_bytes(), "image/jpeg")}).status_code == 422

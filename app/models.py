@@ -390,6 +390,9 @@ class Broadcast(Base):
     subject: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text)
     image_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    video_name: Mapped[str | None] = mapped_column(String(64), nullable=True)  # видео вместо картинки (mp4)
+    video_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Telegram file_id: загрузили один раз
+    extra_mids: Mapped[str] = mapped_column(Text, default="{}")  # {chat_id: id сообщения с текстом}, если текст не влез в подпись
     everyone: Mapped[bool] = mapped_column(Boolean, default=False)
     pin: Mapped[bool] = mapped_column(Boolean, default=False)  # закрепить в чате с ботом
     newcomers: Mapped[bool] = mapped_column(Boolean, default=False)  # присылать (и закреплять) каждому новому — один такой пост

@@ -796,6 +796,10 @@ function mail() {
       <p class="muted small">Оформление: <b>**жирный**</b>, <i>*курсив*</i>, строка с «&gt; » в начале — цитата-блок. Шрифт в Telegram поменять нельзя — он у всех системный.</p>
       <label class="field"><span>Картинка (необязательно)</span><input class="input" type="file" name="image" accept="image/*"></label>
       <div class="bc-preview" hidden><img alt="Картинка рассылки"><button type="button" class="btn quiet" data-clear-image>Убрать картинку</button></div>
+      <label class="field"><span>Видео (необязательно, вместо картинки)</span><input class="input" type="file" name="video" accept="video/*"></label>
+      <div class="bc-preview" data-vprev hidden><video muted playsinline controls preload="metadata"></video><button type="button" class="btn quiet" data-clear-video>Убрать видео</button></div>
+      <p class="muted small">Видео сожмём под Telegram (до 20 МБ). Короткий текст — до 1000 символов с заголовком — придёт подписью под видео,
+        длинный — отдельным сообщением сразу после видео. Видео потом не заменить, текст — можно.</p>
       <p class="muted small">Картинка и текст придут одним сообщением: картинка крупно над текстом. Текст — до 3900 символов. Отправленную рассылку можно изменить или удалить у всех — внизу страницы.</p>
       <label class="check"><input type="checkbox" name="pin"><span><b>Закрепить в чате</b><br>
         <span class="muted small">Пост закрепится вверху чата с ботом у каждого получателя.</span></span></label>
@@ -826,6 +830,14 @@ function mail() {
     if (file) $("img", prev).src = URL.createObjectURL(file);
   };
   $("[data-clear-image]", view).onclick = () => { fileIn.value = ""; prev.hidden = true; };
+  const vidIn = $("input[name=video]", view), vprev = $("[data-vprev]", view);
+  vidIn.onchange = () => {
+    const file = vidIn.files[0];
+    vprev.hidden = !file;
+    if (file) { $("video", vprev).src = URL.createObjectURL(file); fileIn.value = ""; prev.hidden = true; } // что-то одно
+  };
+  fileIn.addEventListener("change", () => { if (fileIn.files[0]) { vidIn.value = ""; vprev.hidden = true; } });
+  $("[data-clear-video]", view).onclick = () => { vidIn.value = ""; vprev.hidden = true; };
   const counts = {};
   // реклама: свой счётчик, поле маркировки, без «новым пользователям»
   const syncKind = () => {
@@ -871,10 +883,12 @@ function mail() {
       fd.append("newcomers", f.newcomers.checked ? "true" : "false");
       fd.append("only_new", f.newcomers.checked && f.only_new.checked ? "true" : "false");
       if (fileIn.files[0]) fd.append("image", fileIn.files[0]);
+      if (vidIn.files[0]) { fd.append("video", vidIn.files[0]); toast("Загружаем и сжимаем видео — это может занять минуту…"); }
       const r = await api.post("/api/admin/broadcast", fd);
       toast(onlyNew ? "Пост сохранён: его получат новые пользователи" : `Рассылка поставлена в очередь: ${r.recipients} получателей`);
       f.reset();
       prev.hidden = true;
+      vprev.hidden = true;
       syncKind();
       setTimeout(loadBroadcasts, 1500);
     } catch (ex) { toast(ex.message, { error: true }); }
@@ -919,7 +933,7 @@ async function loadBroadcasts() {
     : `<p class="notice">⚠️ Новым пользователям сейчас ничего не закрепляется. Нажмите «📌 Показывать новым» у поста о безопасности — он будет приходить каждому новому после приветствия.</p>`)
     + list.map((b) => `
     <div class="bc-item" data-id="${b.id}">
-      ${b.image_url ? `<img src="${esc(b.image_url)}" alt="">` : ""}
+      ${b.video_url ? `<video src="${esc(b.video_url)}" muted playsinline preload="metadata"></video>` : b.image_url ? `<img src="${esc(b.image_url)}" alt="">` : ""}
       <div class="bc-body">
         <b>${esc(b.subject)}</b> ${st(b)}${b.edited_at ? ' <span class="muted small">изменена</span>' : ""}
         ${b.newcomers ? ' <span class="tag hot">📌 новым пользователям</span>' : b.pin ? ' <span class="tag">📌 закреплена</span>' : ""}
@@ -960,7 +974,9 @@ async function loadBroadcasts() {
       body.innerHTML = `<form class="stack">
         <label class="field"><span>Тема</span><input class="input" name="subject" maxlength="200" required value="${esc(b.subject)}"></label>
         <div class="field"><span>Текст</span>${fmtBar()}<textarea class="input" name="body" rows="8" maxlength="3900" required>${esc(b.body)}</textarea></div>
-        <div class="field"><span>Картинка</span>
+        ${b.video_url ? `<div class="field"><span>Видео</span><video src="${esc(b.video_url)}" muted playsinline controls preload="metadata" style="max-width:320px;border-radius:12px"></video>
+          <span class="muted small">Видео не меняется — только текст</span></div>` : ""}
+        <div class="field" ${b.video_url ? "hidden" : ""}><span>Картинка</span>
           <div class="bc-preview" ${b.image_url ? "" : "hidden"}><img alt="" src="${esc(b.image_url || "")}"><button type="button" class="btn quiet" data-drop>Убрать картинку</button></div>
           <input class="input" type="file" name="image" accept="image/*">
           <span class="muted small" data-img-hint>${b.image_url ? "Выберите файл, чтобы заменить картинку" : "Выберите файл, чтобы добавить картинку"}</span></div>

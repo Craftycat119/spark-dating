@@ -206,12 +206,13 @@ def broadcast_image(name: str):
     """Картинка рассылки — публичная: её скачивает Telegram, чтобы показать над текстом. Только наши имена файлов."""
     import re as _re
 
-    if not _re.fullmatch(r"[0-9a-f]{32}\.jpg", name):
+    if not _re.fullmatch(r"[0-9a-f]{32}\.(jpg|mp4)", name):
         raise HTTPException(404)
     path = settings.media_dir / "broadcast" / name
     if not path.exists():
         raise HTTPException(404)
-    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
+    kind = "video/mp4" if name.endswith(".mp4") else "image/jpeg"  # видео рассылки Telegram тоже скачивает по ссылке
+    return FileResponse(path, media_type=kind, headers={"Cache-Control": "public, max-age=604800"})
 
 
 @app.get("/media/{rel:path}")
