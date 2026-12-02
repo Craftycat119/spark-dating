@@ -1453,9 +1453,21 @@ function nextAd(list) {
   return ad;
 }
 
+/** Текст кнопки перехода: «Подробнее» в старых кампаниях путался с раскрытием рекламы — показываем «Перейти». */
+const adGoLabel = (ad) => (!ad.button || ad.button === "Подробнее" ? "Перейти" : ad.button);
+
 function goAd(ad) {
   api.post(`/api/feed/ads/${ad.id}/click`).catch(() => {});
-  try { tgApp().openLink(ad.link, { try_instant_view: false }); } catch { window.open(ad.link, "_blank", "noopener"); }
+  const link = ad.link;
+  // внутри Telegram: канал/бот открываем прямо в Telegram, остальные ссылки — во встроенном браузере.
+  // На сайте — новая вкладка (методы Telegram вне мини-приложения увели бы со страницы COFI)
+  if (tgApp()?.initData) {
+    try {
+      if (/^https?:\/\/(t\.me|telegram\.me)\//i.test(link)) return tgApp().openTelegramLink(link.replace(/^http:/i, "https:"));
+      if (!link.startsWith("tg://")) return tgApp().openLink(link, { try_instant_view: false });
+    } catch { /* старый Telegram — ниже обычный способ */ }
+  }
+  window.open(link, "_blank", "noopener");
 }
 
 /** Реклама целиком — на весь экран, как анкета: большая картинка, заголовок, подробный текст, кнопка. */
@@ -1471,7 +1483,7 @@ function openAd(ad, { onNext } = {}) {
       ${text ? `<p class="ad-details">${esc(text)}</p>` : ""}
     </div>
     <div class="profile-actions">
-      ${ad.link ? `<button class="btn block" data-ad-go>${esc(ad.button || "Подробнее")}</button>` : ""}
+      ${ad.link ? `<button class="btn block ad-go-big" data-ad-go>${esc(adGoLabel(ad))} ${icons.arrow}</button>` : ""}
       ${onNext ? '<button class="btn ghost block" data-ad-next>Дальше — к анкетам</button>' : ""}
     </div>
   </section>`);
@@ -1509,6 +1521,7 @@ async function renderFeed() {
     <div class="btns" hidden>
       <div class="bw undo-wrap"><button class="undo" aria-label="Вернуть" disabled>${icons.undo}</button><span class="undo-label">Вернуть</span></div>
       <div class="bw"><button class="skip" aria-label="Дальше">${icons.x}</button><span>Дальше</span></div>
+      <div class="bw ad-go-wrap" hidden><button class="ad-go"></button><span>Реклама</span></div>
       <div class="bw"><button class="like" aria-label="${teenLike()}">${icons.heart}</button><span>${teenLike()}</span></div>
     </div>`, { cls: "feed" });
   const deck = $(".deck", root);
@@ -1570,6 +1583,12 @@ async function renderFeed() {
     hint.hidden = true;
     $(".undo-wrap", btns).hidden = true;
     $(".like", btns).closest(".bw").hidden = true;
+    // кнопка перехода по ссылке рекламы — закреплена внизу рядом с «Дальше», раскрывать рекламу не нужно
+    root.classList.add("ad-mode");
+    const goWrap = $(".ad-go-wrap", btns);
+    goWrap.hidden = !ad.link;
+    $(".ad-go", goWrap).innerHTML = `${esc(adGoLabel(ad))} ${icons.arrow}`;
+    $(".ad-go", goWrap).onclick = () => goAd(ad);
     counter.textContent = "";
     // карточка компактная и целиком помещается над кнопками; всё остальное — по нажатию, на весь экран
     deck.replaceChildren(h(`<div>
@@ -1592,6 +1611,8 @@ async function renderFeed() {
     sinceAd = 0;
     $(".undo-wrap", btns).hidden = false;
     $(".like", btns).closest(".bw").hidden = false;
+    $(".ad-go-wrap", btns).hidden = true;
+    root.classList.remove("ad-mode");
     draw();
   }
 

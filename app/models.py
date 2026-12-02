@@ -433,7 +433,7 @@ class FeedAd(Base):
     details: Mapped[str] = mapped_column(Text, default="")  # подробный текст: открывается по нажатию на карточку
     image_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     link: Mapped[str] = mapped_column(String(500), default="")
-    button: Mapped[str] = mapped_column(String(40), default="Подробнее")
+    button: Mapped[str] = mapped_column(String(40), default="Перейти")
     advertiser: Mapped[str] = mapped_column(String(300), default="")  # маркировка: рекламодатель, erid
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     starts_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

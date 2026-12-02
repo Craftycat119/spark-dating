@@ -681,6 +681,12 @@ def test_feed_ads_only_for_adults_with_stats():
     teen.post(f"/api/feed/ads/{ad['id']}/view")  # от подростка не считается
     row = boss.get("/api/admin/feed-ads").json()[0]
     assert (row["views"], row["opens"], row["clicks"]) == (2, 1, 1)
+    # ссылку и текст кнопки можно поменять у готовой рекламы (например, вставить канал)
+    r = boss.post(f"/api/admin/feed-ads/{ad['id']}/link", json={"link": "https://t.me/cofi_channel", "button": ""})
+    assert (r.json()["link"], r.json()["button"]) == ("https://t.me/cofi_channel", "Перейти")
+    assert adult.get("/api/feed").json()["ads"][0]["link"] == "https://t.me/cofi_channel"
+    assert boss.post(f"/api/admin/feed-ads/{ad['id']}/link", json={"link": "javascript:alert(1)"}).status_code == 422
+    assert adult.post(f"/api/admin/feed-ads/{ad['id']}/link", json={"link": "https://evil.example"}).status_code in (401, 403)
     boss.post(f"/api/admin/feed-ads/{ad['id']}/active", json={"active": False})
     assert adult.get("/api/feed").json()["ads"] == []
     # сроки: закончилась — не показываем

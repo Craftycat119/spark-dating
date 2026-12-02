@@ -998,13 +998,13 @@ def feed_ads(_: User = Depends(admin_user), db: Session = Depends(get_db)):
 
 @router.post("/feed-ads")
 def feed_ad_create(title: str = Form(..., min_length=1, max_length=120), text: str = Form("", max_length=600),
-                   details: str = Form("", max_length=4000), link: str = Form("", max_length=500), button: str = Form("Подробнее", max_length=40),
+                   details: str = Form("", max_length=4000), link: str = Form("", max_length=500), button: str = Form("Перейти", max_length=40),
                    advertiser: str = Form("", max_length=300), starts: str = Form(""), ends: str = Form(""),
                    image: UploadFile | None = File(None), _: User = Depends(admin_user), db: Session = Depends(get_db)):
     from ..models import FeedAd
 
     rel = storage.save_image(storage.read_limited(image, settings.max_image_mb), "ads") if image is not None and image.filename else None
-    ad = FeedAd(title=title.strip(), text=text.strip(), details=details.strip(), link=_check_link(link), button=button.strip() or "Подробнее",
+    ad = FeedAd(title=title.strip(), text=text.strip(), details=details.strip(), link=_check_link(link), button=button.strip() or "Перейти",
                 advertiser=advertiser.strip(), image_path=rel, starts_at=_date(starts), ends_at=_date(ends))
     db.add(ad)
     db.commit()
@@ -1023,6 +1023,25 @@ def feed_ad_active(ad_id: int, data: FeedAdActive, _: User = Depends(admin_user)
     if not ad:
         raise HTTPException(404, "Реклама не найдена")
     ad.active = data.active
+    db.commit()
+    return _feed_ad_out(ad)
+
+
+class FeedAdLink(BaseModel):
+    link: str = Field("", max_length=500)
+    button: str = Field("Перейти", max_length=40)
+
+
+@router.post("/feed-ads/{ad_id}/link")
+def feed_ad_link(ad_id: int, data: FeedAdLink, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Поменять ссылку и текст кнопки у уже созданной рекламы."""
+    from ..models import FeedAd
+
+    ad = db.get(FeedAd, ad_id)
+    if not ad:
+        raise HTTPException(404, "Реклама не найдена")
+    ad.link = _check_link(data.link)
+    ad.button = data.button.strip() or "Перейти"
     db.commit()
     return _feed_ad_out(ad)
 

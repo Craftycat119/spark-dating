@@ -1023,7 +1023,7 @@ boot();
 // ---------- Реклама в ленте: карточка после каждых 5 анкет, только взрослым ----------
 async function feedads() {
   view.innerHTML = `<h1>Реклама в ленте</h1>
-    <p class="muted">Карточка показывается в ленте знакомств после каждых 5 анкет — только взрослым (18+). В ленту «Дружба» реклама не попадает. Несколько активных кампаний идут по кругу: ни одна не повторяется, пока человек не увидел все. По нажатию карточка раскрывается на весь экран с подробным текстом.</p>
+    <p class="muted">Карточка показывается в ленте знакомств после каждых 5 анкет — только взрослым (18+). В ленту «Дружба» реклама не попадает. Несколько активных кампаний идут по кругу: ни одна не повторяется, пока человек не увидел все. По нажатию карточка раскрывается на весь экран с подробным текстом. Кнопка со ссылкой закреплена внизу экрана — и в ленте, и в раскрытой рекламе. Ссылку на канал можно вставить как https://t.me/имя_канала — откроется прямо в Telegram.</p>
     <form class="stack" style="max-width:560px" data-ad-form>
       <label class="field"><span>Заголовок</span><input class="input" name="title" maxlength="120" required placeholder="Например: кофейня «Зерно» — скидка 20%"></label>
       <label class="field"><span>Короткий текст (на карточке в ленте)</span><textarea class="input" name="text" rows="3" maxlength="600"></textarea></label>
@@ -1031,7 +1031,7 @@ async function feedads() {
       <label class="field"><span>Картинка</span><input class="input" type="file" name="image" accept="image/*"></label>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <label class="field" style="flex:2;min-width:220px"><span>Ссылка</span><input class="input" name="link" maxlength="500" placeholder="https://…"></label>
-        <label class="field" style="flex:1;min-width:140px"><span>Текст кнопки</span><input class="input" name="button" maxlength="40" value="Подробнее"></label>
+        <label class="field" style="flex:1;min-width:140px"><span>Текст кнопки</span><input class="input" name="button" maxlength="40" value="Перейти"></label>
       </div>
       <label class="field"><span>Рекламодатель и erid (необязательно)</span><input class="input" name="advertiser" maxlength="300" placeholder="ООО «Зерно», ИНН …, erid: …"></label>
       <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -1078,6 +1078,11 @@ async function loadFeedAds() {
           <div><b>${a.clicks}</b><span>Переходов</span></div>
           <div><b>${a.views ? ((100 * a.clicks) / a.views).toFixed(1) : "0"}%</b><span>CTR</span></div>
         </div>
+        <form class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0" data-link-form>
+          <input class="input" name="link" maxlength="500" placeholder="Ссылка: https://t.me/…" value="${esc(a.link || "")}" style="flex:2;min-width:200px">
+          <input class="input" name="button" maxlength="40" placeholder="Текст кнопки" value="${esc(a.button === "Подробнее" ? "Перейти" : a.button || "Перейти")}" style="flex:1;min-width:120px">
+          <button class="btn quiet">Сохранить ссылку</button>
+        </form>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <button class="btn quiet" data-toggle>${a.active ? "Выключить" : "Включить"}</button>
           <button class="btn danger" data-del>Удалить</button>
@@ -1085,6 +1090,15 @@ async function loadFeedAds() {
       </div></div>`).join("");
   $$(".bc-item", box).forEach((el) => {
     const a = list.find((x) => x.id === Number(el.dataset.id));
+    $("[data-link-form]", el).onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      try {
+        await api.post(`/api/admin/feed-ads/${a.id}/link`, { link: f.link.value, button: f.button.value });
+        toast("Ссылка сохранена — кнопка «Перейти» ведёт на неё");
+        loadFeedAds();
+      } catch (ex) { toast(ex.message, { error: true }); }
+    };
     $("[data-toggle]", el).onclick = async () => {
       try { await api.post(`/api/admin/feed-ads/${a.id}/active`, { active: !a.active }); loadFeedAds(); } catch (ex) { toast(ex.message, { error: true }); }
     };
