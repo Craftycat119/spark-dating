@@ -42,6 +42,16 @@ class EditIn(BaseModel):
     text: str = Field("", max_length=4000)
 
 
+# Стикеры с маскотом Кофиком: «kofik:<набор>-<номер>», картинки в static/img/kofik
+STICKER_PACKS = {"base": 9, "love": 9, "mood": 9, "vietnam": 9}
+KOFIK_STICKERS = {f"kofik:{p}-{i}" for p, n in STICKER_PACKS.items() for i in range(1, n + 1)}
+REACTIONS = ("love", "lol", "wow", "sad", "fire", "like")
+
+
+class ReactIn(BaseModel):
+    reaction: str | None = None  # None — убрать свою реакцию
+
+
 class PinIn(BaseModel):
     message_id: int | None = None  # None — открепить
 
@@ -145,6 +155,32 @@ def edit_message(conv_id: int, message_id: int, data: EditIn, user: User = Depen
     return out
 
 
+@router.post("/{conv_id}/messages/{message_id}/react")
+def react(conv_id: int, message_id: int, data: ReactIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Реакция на сообщение (одна у каждого): поставить, сменить или убрать. Видна обоим сразу."""
+    conv = get_conversation(db, conv_id, user)
+    hit(f"react:{user.id}", 60, 60)
+    if data.reaction is not None and data.reaction not in REACTIONS:
+        raise HTTPException(422, "Неизвестная реакция")
+    m = _own_message(db, conv, message_id)
+    if m.kind == "call":
+        raise HTTPException(422, "На звонок реакцию поставить нельзя")
+    try:
+        r = json.loads(m.reactions_json or "{}")
+    except ValueError:
+        r = {}
+    if data.reaction:
+        r[str(user.id)] = data.reaction
+    else:
+        r.pop(str(user.id), None)
+    m.reactions_json = json.dumps(r)
+    db.commit()
+    out = message_out(m)
+    for uid in (conv.user_a_id, conv.user_b_id):
+        notify(uid, {"type": "message_edit", "message": out})
+    return out
+
+
 @router.post("/{conv_id}/pin")
 def pin_message(conv_id: int, data: PinIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Закрепить сообщение в шапке чата (видно обоим) или открепить."""
@@ -173,7 +209,7 @@ def send_message(conv_id: int, data: MessageIn, background: BackgroundTasks, use
     text = data.text.strip()
     if not text:
         raise HTTPException(422, "Пустое сообщение")
-    if data.kind == "sticker" and len(text) > 64:
+    if data.kind == "sticker" and (len(text) > 64 or (text.startswith("kofik:") and text not in KOFIK_STICKERS)):
         raise HTTPException(422, "Некорректный стикер")
     reply_to = None
     if data.reply_to:

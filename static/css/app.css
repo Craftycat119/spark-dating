@@ -1142,3 +1142,31 @@ html { overflow-x: hidden; max-width: 100%; }
 .lang-pick { display: inline-flex; gap: 4px; }
 .lang-pick .lang-toggle { opacity: .6; }
 .lang-pick .lang-toggle.on { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--orange); }
+
+/* ---------- Стикеры с Кофиком и реакции ---------- */
+.msg.sticker.kofik .st-img { display: block; width: 168px; height: 168px; object-fit: contain; animation: pop .5s var(--ease);
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .4)); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sticker-panel.kofik { grid-template-columns: repeat(3, 1fr); max-height: 300px; }
+.sticker-panel .packs .pack-img { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 3px; }
+.sticker-panel .packs .pack-img img { width: 26px; height: 26px; }
+.sticker-panel .st-img-btn { padding: 2px; }
+.sticker-panel .st-img-btn img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
+.reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: -4px; position: relative; z-index: 1; }
+.msg.mine .reacts { justify-content: flex-end; }
+.react { display: inline-flex; align-items: center; gap: 3px; padding: 2px 9px 2px 3px; border-radius: 999px; border: 0;
+  background: var(--surface-2); color: var(--text); box-shadow: 0 0 0 2px var(--bg); font: 600 12px var(--sans); cursor: pointer; animation: pop .35s var(--ease); }
+.react.mine { background: color-mix(in srgb, var(--orange) 28%, var(--surface-2)); box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 1.5px var(--orange); }
+.react img { width: 24px; height: 24px; }
+.react-bar { position: absolute; left: 12px; display: flex; gap: 2px; padding: 5px 8px; border-radius: 999px; background: var(--surface);
+  border: 1px solid var(--line); box-shadow: 0 14px 36px rgba(0, 0, 0, .45); transform: scale(.9); opacity: 0; transition: transform .18s var(--ease), opacity .15s; }
+.react-bar.right { left: auto; right: 12px; }
+.msg-menu-overlay.show .react-bar { transform: none; opacity: 1; }
+.react-bar button { border: 0; background: none; padding: 2px; border-radius: 50%; cursor: pointer; transition: transform .15s var(--ease); }
+.react-bar button img { display: block; width: 42px; height: 42px; }
+.react-bar button:hover, .react-bar button:active { transform: scale(1.22) translateY(-4px); }
+.react-bar button.on { background: color-mix(in srgb, var(--orange) 30%, transparent); }
+@media (max-width: 360px) { .react-bar button img { width: 36px; height: 36px; } }
+/* ряд вкладок наборов не сжимается и остаётся сверху при прокрутке стикеров */
+.sticker-panel { align-content: start; grid-auto-rows: max-content; }
+.sticker-panel .packs { position: sticky; top: -10px; z-index: 1; min-height: 44px; margin: -10px -10px 4px; padding: 8px 10px; background: var(--surface); scrollbar-width: none; }
+.sticker-panel .packs::-webkit-scrollbar { display: none; }

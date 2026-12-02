@@ -4,7 +4,7 @@ import { icons } from "./icons.js";
 import { recordCircle, VoiceRecorder } from "./recorder.js";
 import { audioMode, audioSessionSupported } from "./media.js";
 import { runScanner } from "./scanner.js";
-import { PACKS } from "./stickers.js";
+import { isKofik, KOFIK_PACKS, KOFIK_SIZE, kofikUrl, PACKS, REACTIONS, reactionUrl } from "./stickers.js";
 import { mountThread } from "./threads.js";
 import { renderGuide } from "./guide.js";
 import { feedTabs, renderAnimals } from "./animals.js";
@@ -1848,6 +1848,7 @@ function previewText(m, meId) {
   if (!m) return t("Новая пара, напишите первым");
   const mine = m.sender_id === meId ? t("Вы:") + " " : "";
   const map = { image: "Фото", video: "Видео", voice: "Голосовое", circle: "Видеосообщение", call: m.text === "video" ? "Видеозвонок" : "Звонок" };
+  if (m.kind === "sticker" && isKofik(m.text)) return mine + t("Стикер");
   return mine + (m.kind === "text" || m.kind === "sticker" ? m.text : t(map[m.kind] || ""));
 }
 
@@ -2027,7 +2028,26 @@ async function openChat(convId) {
       if (bubble) bubble.prepend(q); else node.prepend(q);
     }
     if (m.edited) $(".time", node)?.insertAdjacentHTML("afterbegin", '<span class="edited">изм. </span>');
+    const counts = {};
+    for (const [uid, r] of Object.entries(m.reactions || {})) (counts[r] ||= []).push(Number(uid));
+    const keys = REACTIONS.map((r) => r.id).filter((k) => counts[k]);
+    if (keys.length) {
+      const bar = h(`<div class="reacts">${keys.map((k) => `<button type="button" class="react${counts[k].includes(state.me.id) ? " mine" : ""}" data-react="${k}"
+        aria-label="${esc(REACTIONS.find((r) => r.id === k).title)}"><img src="${reactionUrl(k)}" alt=""><span>${counts[k].length}</span></button>`).join("")}</div>`);
+      bar.onclick = (e) => {
+        const b = e.target.closest("[data-react]");
+        if (!b) return;
+        e.stopPropagation();
+        react(m, b.classList.contains("mine") ? null : b.dataset.react); // своя — убрать, чужая — поставить такую же
+      };
+      node.append(bar);
+    }
     return node;
+  }
+  async function react(m, reaction) {
+    try {
+      replaceMessage(await api.post(`/api/chats/${convId}/messages/${m.id}/react`, { reaction }));
+    } catch (ex) { toast(ex.message, { error: true }); }
   }
   function replaceMessage(m) {
     const old = $(`[data-mid="${m.id}"]`, list);
@@ -2092,7 +2112,7 @@ async function openChat(convId) {
     if (!m) return;
     $(".rb-ico", replyBar).innerHTML = editing ? icons.pencil : icons.reply;
     $(".rb-body b", replyBar).textContent = editing ? "Редактирование" : `Ответ: ${who(m.sender_id)}`;
-    $(".rb-text", replyBar).textContent = m.kind === "text" || m.kind === "sticker" ? m.text : (m.text || "Вложение");
+    $(".rb-text", replyBar).textContent = m.kind === "sticker" && isKofik(m.text) ? t("Стикер") : m.kind === "text" || m.kind === "sticker" ? m.text : (m.text || "Вложение");
   }
   $("[data-rb-close]", replyBar).onclick = () => {
     if (editing) draft = "";
@@ -2102,7 +2122,7 @@ async function openChat(convId) {
   };
   function startReply(m) {
     editing = null;
-    replyTo = { id: m.id, sender_id: m.sender_id, kind: m.kind, text: m.kind === "text" || m.kind === "sticker" ? m.text : ({ image: "📷 Фото", video: "🎬 Видео", voice: "🎤 Голосовое", circle: "⭕ Кружок" }[m.kind] || "") };
+    replyTo = { id: m.id, sender_id: m.sender_id, kind: m.kind, text: m.kind === "sticker" && isKofik(m.text) ? "Стикер" : m.kind === "text" || m.kind === "sticker" ? m.text : ({ image: "📷 Фото", video: "🎬 Видео", voice: "🎤 Голосовое", circle: "⭕ Кружок" }[m.kind] || "") };
     drawReplyBar();
     drawComposer();
     $("textarea", composer)?.focus();
@@ -2122,7 +2142,10 @@ async function openChat(convId) {
   function openMsgMenu(m, y) {
     const mine = m.sender_id === state.me.id;
     const isPinned = pinned?.id === m.id;
+    const myReact = (m.reactions || {})[String(state.me.id)];
     const menu = h(`<div class="msg-menu-overlay" role="dialog" aria-label="Действия с сообщением">
+      <div class="react-bar${mine ? " right" : ""}" role="group" aria-label="Реакции">${REACTIONS.map((r) =>
+        `<button type="button" data-r="${r.id}" class="${r.id === myReact ? "on" : ""}" aria-label="${esc(r.title)}"><img src="${reactionUrl(r.id)}" alt=""></button>`).join("")}</div>
       <div class="msg-menu" role="menu">
         <button role="menuitem" data-a="reply">${icons.reply}<span>Ответить</span></button>
         ${mine && m.kind === "text" ? `<button role="menuitem" data-a="edit">${icons.pencil}<span>Изменить</span></button>` : ""}
@@ -2132,10 +2155,19 @@ async function openChat(convId) {
     document.body.append(menu);
     const box = $(".msg-menu", menu);
     const top = Math.min(Math.max(12, y - 20), window.innerHeight - box.offsetHeight - 12);
-    box.style.top = `${top}px`;
+    const bar = $(".react-bar", menu);
+    const barTop = Math.max(12, top - bar.offsetHeight - 10);
+    box.style.top = `${Math.max(top, barTop + bar.offsetHeight + 10)}px`;
+    bar.style.top = `${barTop}px`;
     box.classList.toggle("right", mine);
     requestAnimationFrame(() => menu.classList.add("show"));
     menu.onclick = (e) => {
+      const r = e.target.closest("[data-r]")?.dataset.r;
+      if (r) {
+        menu.remove();
+        navigator.vibrate?.(10);
+        return react(m, r === myReact ? null : r);
+      }
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (!a && e.target !== menu) return;
       menu.remove();
@@ -2235,10 +2267,17 @@ async function openChat(convId) {
   };
 
   // --- Стикеры ---
-  let pack = Object.keys(PACKS)[0];
+  let pack = KOFIK_PACKS[0].id;
   function drawStickers() {
-    stickerPanel.innerHTML = `<div class="packs">${Object.keys(PACKS).map((p) => `<button data-pack="${p}" class="${p === pack ? "on" : ""}">${p}</button>`).join("")}</div>
-      ${PACKS[pack].map((s) => `<button class="st-btn" data-st="${s}" aria-label="Стикер ${s}">${s}</button>`).join("")}`;
+    const kp = KOFIK_PACKS.find((p) => p.id === pack);
+    stickerPanel.classList.toggle("kofik", Boolean(kp));
+    stickerPanel.innerHTML = `<div class="packs">${KOFIK_PACKS.map((p) =>
+      `<button data-pack="${p.id}" class="pack-img ${p.id === pack ? "on" : ""}"><img src="${kofikUrl(`${p.id}-${p.icon}`)}" alt="">${p.title}</button>`).join("")}${
+      Object.keys(PACKS).map((p) => `<button data-pack="${p}" class="${p === pack ? "on" : ""}">${p}</button>`).join("")}</div>
+      ${kp
+        ? Array.from({ length: KOFIK_SIZE }, (_, i) => `kofik:${kp.id}-${i + 1}`).map((s) =>
+          `<button class="st-btn st-img-btn" data-st="${s}" aria-label="Стикер"><img src="${kofikUrl(s)}" alt="" loading="lazy" draggable="false"></button>`).join("")
+        : PACKS[pack].map((s) => `<button class="st-btn" data-st="${s}" aria-label="Стикер ${s}">${s}</button>`).join("")}`;
     $$("[data-pack]", stickerPanel).forEach((b) => (b.onclick = () => { pack = b.dataset.pack; drawStickers(); }));
     $$("[data-st]", stickerPanel).forEach((b) => (b.onclick = () => {
       api.post(`/api/chats/${convId}/messages`, { kind: "sticker", text: b.dataset.st }).catch((ex) => toast(ex.message, { error: true }));
@@ -2370,6 +2409,7 @@ function messageEl(m, mine) {
   const wrap = (cls, inner) => h(`<div class="msg ${cls} ${mine ? "mine" : ""}">${inner}</div>`);
   switch (m.kind) {
     case "sticker":
+      if (isKofik(m.text)) return wrap("sticker kofik", `<img class="st-img" src="${esc(kofikUrl(m.text))}" alt="Стикер" draggable="false">${time}`);
       return wrap("sticker", `<div class="st" role="img" aria-label="Стикер">${esc(m.text)}</div>${time}`);
     case "image": {
       const el = wrap("media", `<div class="bubble"><img src="${esc(m.media_url)}" alt="Фото" decoding="async">${m.text ? `<div class="caption">${esc(m.text)}</div>` : ""}</div>`);

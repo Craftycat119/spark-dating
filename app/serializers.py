@@ -112,8 +112,17 @@ def message_preview(m: Message | None) -> dict | None:
     """Коротко о сообщении — для цитаты в ответе и плашки «Закреплено»."""
     if m is None:
         return None
-    text = m.text if m.kind == "text" else (m.text if m.kind == "sticker" else PREVIEW.get(m.kind, ""))
+    text = m.text if m.kind == "text" else (("Стикер" if m.text.startswith("kofik:") else m.text) if m.kind == "sticker" else PREVIEW.get(m.kind, ""))
     return {"id": m.id, "sender_id": m.sender_id, "kind": m.kind, "text": (text or "")[:140]}
+
+
+def _reactions(m: Message) -> dict:
+    import json
+
+    try:
+        return json.loads(getattr(m, "reactions_json", None) or "{}")
+    except ValueError:
+        return {}
 
 
 def message_out(m: Message) -> dict:
@@ -138,6 +147,7 @@ def message_out(m: Message) -> dict:
         "reply_to": reply,
         "edited": bool(m.edited_at),
         "processing": bool(getattr(m, "processing", False)),
+        "reactions": _reactions(m),
     }
 
 

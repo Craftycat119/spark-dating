@@ -16,6 +16,19 @@ const w = (x) => EN[x] ?? CITY_EN[x] ?? x;
 
 export const EN = {
   // ---- добавлено: опрос, ошибки, подсказки ----
+  "Кофик": "Kofik",
+  "Влюблён": "In love",
+  "Настроение": "Mood",
+  "Вьетнам": "Vietnam",
+  "Люблю": "Love",
+  "Смешно": "Funny",
+  "Ого": "Wow",
+  "Грустно": "Sad",
+  "Огонь": "Fire",
+  "Класс": "Great",
+  "Реакции": "Reactions",
+  "Неизвестная реакция": "Unknown reaction",
+  "На звонок реакцию поставить нельзя": "You can't react to a call",
   "Включаем камеру…": "Turning on the camera…",
   "Нажмите, чтобы включить камеру": "Tap to turn on the camera",
   "Включить камеру": "Turn on camera",
