@@ -4,7 +4,7 @@ import { icons } from "./icons.js";
 import { recordCircle, VoiceRecorder } from "./recorder.js";
 import { audioMode, audioSessionSupported } from "./media.js";
 import { runScanner } from "./scanner.js";
-import { isKofik, KOFIK_PACKS, KOFIK_SIZE, kofikUrl, PACKS, REACTIONS, reactionUrl } from "./stickers.js";
+import { isKofik, KOFIK_PACKS, KOFIK_SIZE, kofikUrl, REACTIONS, reactionUrl } from "./stickers.js";
 import { mountThread } from "./threads.js";
 import { renderGuide } from "./guide.js";
 import { feedTabs, renderAnimals } from "./animals.js";
@@ -2270,14 +2270,11 @@ async function openChat(convId) {
   let pack = KOFIK_PACKS[0].id;
   function drawStickers() {
     const kp = KOFIK_PACKS.find((p) => p.id === pack);
-    stickerPanel.classList.toggle("kofik", Boolean(kp));
+    stickerPanel.classList.add("kofik");
     stickerPanel.innerHTML = `<div class="packs">${KOFIK_PACKS.map((p) =>
-      `<button data-pack="${p.id}" class="pack-img ${p.id === pack ? "on" : ""}"><img src="${kofikUrl(`${p.id}-${p.icon}`)}" alt="">${p.title}</button>`).join("")}${
-      Object.keys(PACKS).map((p) => `<button data-pack="${p}" class="${p === pack ? "on" : ""}">${p}</button>`).join("")}</div>
-      ${kp
-        ? Array.from({ length: KOFIK_SIZE }, (_, i) => `kofik:${kp.id}-${i + 1}`).map((s) =>
-          `<button class="st-btn st-img-btn" data-st="${s}" aria-label="Стикер"><img src="${kofikUrl(s)}" alt="" loading="lazy" draggable="false"></button>`).join("")
-        : PACKS[pack].map((s) => `<button class="st-btn" data-st="${s}" aria-label="Стикер ${s}">${s}</button>`).join("")}`;
+      `<button data-pack="${p.id}" class="pack-img ${p.id === pack ? "on" : ""}"><img src="${kofikUrl(`${p.id}-${p.icon}`)}" alt="">${p.title}</button>`).join("")}</div>
+      ${Array.from({ length: KOFIK_SIZE }, (_, i) => `kofik:${kp.id}-${i + 1}`).map((s) =>
+        `<button class="st-btn st-img-btn" data-st="${s}" aria-label="Стикер"><img src="${kofikUrl(s)}" alt="" loading="lazy" draggable="false"></button>`).join("")}`;
     $$("[data-pack]", stickerPanel).forEach((b) => (b.onclick = () => { pack = b.dataset.pack; drawStickers(); }));
     $$("[data-st]", stickerPanel).forEach((b) => (b.onclick = () => {
       api.post(`/api/chats/${convId}/messages`, { kind: "sticker", text: b.dataset.st }).catch((ex) => toast(ex.message, { error: true }));
