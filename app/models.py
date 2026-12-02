@@ -404,6 +404,8 @@ class Broadcast(Base):
     loud: Mapped[bool] = mapped_column(Boolean, default=False)  # со звуком даже тем, кто выключил уведомления в COFI
     kind: Mapped[str] = mapped_column(String(8), default="news")  # news — новости COFI; ads — реклама (только 18+)
     advertiser: Mapped[str] = mapped_column(String(300), default="")  # маркировка рекламы: рекламодатель, erid
+    link: Mapped[str] = mapped_column(String(500), default="")  # кнопка-ссылка под сообщением (канал рекламодателя и т. п.)
+    button: Mapped[str] = mapped_column(String(40), default="Перейти")
     failures: Mapped[str] = mapped_column(Text, default="{}")  # {chat_id: ответ Telegram} — кому не дошло и почему
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

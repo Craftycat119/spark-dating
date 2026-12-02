@@ -550,3 +550,40 @@ def test_broadcast_with_video(monkeypatch, tmp_path):
     assert boss.post("/api/admin/broadcast", data={"subject": "x", "body": "y"},
                      files={"video": ("clip.mov", src.read_bytes(), "video/quicktime"),
                             "image": ("a.jpg", jpeg_bytes(), "image/jpeg")}).status_code == 422
+
+
+def test_broadcast_ad_with_link_button(monkeypatch):
+    """Реклама через бота: под сообщением кнопка «Перейти» на канал рекламодателя, её можно поменять у всех."""
+    from app import broadcasts, telegram_bot
+    from app.database import SessionLocal
+    from app.models import User
+
+    bot = _Bot()
+    monkeypatch.setattr(settings, "telegram_bot_token", "x")
+    monkeypatch.setattr(settings, "base_url", "https://cofi.example")
+    monkeypatch.setattr(telegram_bot, "api", bot)
+    monkeypatch.setattr(broadcasts, "PAUSE", 0)
+    boss = make_user("boss@example.com", name="Андрей")
+    u = make_user("ln0@x.io", name="Получатель")
+    with SessionLocal() as db:
+        db.get(User, u.user_id).telegram_id = 9101
+        db.commit()
+    assert boss.post("/api/admin/broadcast", data={"subject": "Кофейня", "body": "Скидка", "kind": "ads",
+                                                   "link": "javascript:alert(1)"}).status_code == 422
+    boss.post("/api/admin/broadcast", data={"subject": "Кофейня", "body": "Скидка", "kind": "ads",
+                                            "link": "https://t.me/zerno_coffee", "button": ""})
+    p = [p for m, p in bot.calls if m == "sendMessage" and p["chat_id"] == 9101][-1]
+    rows = p["reply_markup"]["inline_keyboard"]
+    assert rows[0] == [{"text": "Перейти", "url": "https://t.me/zerno_coffee"}]
+    lst = boss.get("/api/admin/broadcasts").json()[0]
+    assert lst["link"] == "https://t.me/zerno_coffee"
+    bot.calls.clear()
+    boss.post(f"/api/admin/broadcasts/{lst['id']}/edit", data={"subject": "Кофейня", "body": "Скидка 30%",
+                                                                "link": "https://t.me/zerno2", "button": "В канал"})
+    e = [p for m, p in bot.calls if m == "editMessageText"][-1]
+    assert e["reply_markup"]["inline_keyboard"][0] == [{"text": "В канал", "url": "https://t.me/zerno2"}]
+    # без ссылки — только «Открыть COFI», как раньше
+    bot.calls.clear()
+    boss.post("/api/admin/broadcast", data={"subject": "Новости", "body": "Обновление"})
+    p = [p for m, p in bot.calls if m == "sendMessage" and p["chat_id"] == 9101][-1]
+    assert all("url" not in r[0] or "t.me/zerno" not in r[0]["url"] for r in p.get("reply_markup", {}).get("inline_keyboard", []))

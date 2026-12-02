@@ -687,6 +687,11 @@ def test_feed_ads_only_for_adults_with_stats():
     assert adult.get("/api/feed").json()["ads"][0]["link"] == "https://t.me/cofi_channel"
     assert boss.post(f"/api/admin/feed-ads/{ad['id']}/link", json={"link": "javascript:alert(1)"}).status_code == 422
     assert adult.post(f"/api/admin/feed-ads/{ad['id']}/link", json={"link": "https://evil.example"}).status_code in (401, 403)
+    # картинку можно заменить и убрать
+    old = adult.get("/api/feed").json()["ads"][0]["image_url"]
+    new = boss.post(f"/api/admin/feed-ads/{ad['id']}/image", files={"image": ("b.jpg", jpeg_bytes(), "image/jpeg")}).json()["image_url"]
+    assert new and new != old and adult.get(new).status_code == 200
+    assert boss.post(f"/api/admin/feed-ads/{ad['id']}/image", data={"remove": "true"}).json()["image_url"] is None
     boss.post(f"/api/admin/feed-ads/{ad['id']}/active", json={"active": False})
     assert adult.get("/api/feed").json()["ads"] == []
     # сроки: закончилась — не показываем

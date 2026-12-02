@@ -818,6 +818,11 @@ function mail() {
         </div></div>
       <label class="field" data-ad-only hidden><span>Рекламодатель и erid (необязательно)</span>
         <input class="input" name="advertiser" maxlength="300" placeholder="Например: ООО «Кофейня», ИНН 1234567890, erid: 2Vtzqx…"></label>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <label class="field" style="flex:2;min-width:220px"><span>Ссылка для кнопки (необязательно)</span><input class="input" name="link" maxlength="500" placeholder="https://t.me/канал_рекламодателя"></label>
+        <label class="field" style="flex:1;min-width:140px"><span>Текст кнопки</span><input class="input" name="button" maxlength="40" value="Перейти"></label>
+      </div>
+      <p class="muted small">Под сообщением появится кнопка, по нажатию человек перейдёт по ссылке (канал Telegram откроется прямо в Telegram). Ниже — кнопка «Открыть COFI».</p>
       <button class="btn" data-send="everyone">Отправить всем, кто писал боту <span data-count="everyone"></span></button>
       <p class="muted small">Если человек сам выключил звук у чата с ботом в Telegram, сообщение придёт без звука — бот это изменить не может.</p>
     </form>
@@ -881,6 +886,8 @@ function mail() {
       fd.append("loud", loud ? "true" : "false");
       fd.append("kind", ads ? "ads" : "news");
       fd.append("advertiser", ads ? f.advertiser.value : "");
+      fd.append("link", f.link.value.trim());
+      fd.append("button", f.button.value);
       fd.append("pin", f.pin.checked ? "true" : "false");
       fd.append("newcomers", f.newcomers.checked ? "true" : "false");
       fd.append("only_new", f.newcomers.checked && f.only_new.checked ? "true" : "false");
@@ -982,6 +989,10 @@ async function loadBroadcasts() {
           <div class="bc-preview" ${b.image_url ? "" : "hidden"}><img alt="" src="${esc(b.image_url || "")}"><button type="button" class="btn quiet" data-drop>Убрать картинку</button></div>
           <input class="input" type="file" name="image" accept="image/*">
           <span class="muted small" data-img-hint>${b.image_url ? "Выберите файл, чтобы заменить картинку" : "Выберите файл, чтобы добавить картинку"}</span></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <label class="field" style="flex:2;min-width:200px"><span>Ссылка для кнопки</span><input class="input" name="link" maxlength="500" placeholder="https://t.me/…" value="${esc(b.link || "")}"></label>
+          <label class="field" style="flex:1;min-width:120px"><span>Текст кнопки</span><input class="input" name="button" maxlength="40" value="${esc(b.button || "Перейти")}"></label>
+        </div>
         <div class="row" style="gap:8px"><button class="btn">Сохранить у всех</button><button type="button" class="btn quiet" data-cancel>Отмена</button></div>
         <p class="muted small">Текст и картинка изменятся у всех ${b.sent} получателей.</p>
       </form>`;
@@ -1007,6 +1018,8 @@ async function loadBroadcasts() {
           fd.append("subject", f.subject.value);
           fd.append("body", f.body.value);
           fd.append("remove_image", removeImage ? "true" : "false");
+          fd.append("link", f.link.value.trim());
+          fd.append("button", f.button.value);
           if (fileIn.files[0]) fd.append("image", fileIn.files[0]);
           await api.post(`/api/admin/broadcasts/${b.id}/edit`, fd);
           toast("Меняем у всех получателей");
@@ -1083,6 +1096,10 @@ async function loadFeedAds() {
           <input class="input" name="button" maxlength="40" placeholder="Текст кнопки" value="${esc(a.button === "Подробнее" ? "Перейти" : a.button || "Перейти")}" style="flex:1;min-width:120px">
           <button class="btn quiet">Сохранить ссылку</button>
         </form>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin:0 0 8px;align-items:center">
+          <label class="btn quiet" style="cursor:pointer">${a.image_url ? "Заменить картинку" : "Добавить картинку"}<input type="file" accept="image/*" data-ad-img hidden></label>
+          ${a.image_url ? '<button class="btn quiet" data-ad-img-del>Убрать картинку</button>' : ""}
+        </div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <button class="btn quiet" data-toggle>${a.active ? "Выключить" : "Включить"}</button>
           <button class="btn danger" data-del>Удалить</button>
@@ -1090,6 +1107,18 @@ async function loadFeedAds() {
       </div></div>`).join("");
   $$(".bc-item", box).forEach((el) => {
     const a = list.find((x) => x.id === Number(el.dataset.id));
+    $("[data-ad-img]", el).onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("image", file);
+      try { await api.post(`/api/admin/feed-ads/${a.id}/image`, fd); toast("Картинка обновлена"); loadFeedAds(); } catch (ex) { toast(ex.message, { error: true }); }
+    };
+    $("[data-ad-img-del]", el)?.addEventListener("click", async () => {
+      const fd = new FormData();
+      fd.append("remove", "true");
+      try { await api.post(`/api/admin/feed-ads/${a.id}/image`, fd); toast("Картинка убрана"); loadFeedAds(); } catch (ex) { toast(ex.message, { error: true }); }
+    });
     $("[data-link-form]", el).onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target;

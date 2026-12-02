@@ -61,6 +61,19 @@ def compose(subject: str, body: str, ad_mark: str | None = None) -> str:
     return f"📣 <b>{html.escape(subject.strip(), quote=False)}</b>\n\n{format_body(body.strip()[:room])}{mark}"
 
 
+def keyboard(b: Broadcast) -> dict | None:
+    """Кнопки под сообщением: «Перейти» по ссылке рассылки (если есть) — первой, ниже «Открыть COFI»."""
+    from .push import _open_button
+
+    rows = []
+    if b.link:
+        rows.append([{"text": (b.button or "Перейти").strip()[:40] or "Перейти", "url": b.link}])
+    btn = _open_button("Открыть COFI")
+    if btn:
+        rows.append([btn])
+    return {"inline_keyboard": rows} if rows else None
+
+
 def _text(b: Broadcast) -> str:
     return compose(b.subject, b.body, b.advertiser if b.kind == "ads" else None)
 
@@ -77,14 +90,12 @@ def video_url(b: Broadcast) -> str | None:
 
 def _video_payload(b: Broadcast, chat_id: int, with_text: bool) -> dict:
     """Видео рассылки: по file_id, если Telegram его уже знает, иначе по публичной ссылке (до 20 МБ)."""
-    from .push import _open_button
-
     p: dict = {"chat_id": chat_id, "video": b.video_file_id or video_url(b), "supports_streaming": True}
     if with_text:
         p.update(caption=_text(b), parse_mode="HTML")
-        btn = _open_button("Открыть COFI")
-        if btn:
-            p["reply_markup"] = {"inline_keyboard": [[btn]]}
+        kb = keyboard(b)
+        if kb:
+            p["reply_markup"] = kb
     return p
 
 
@@ -154,15 +165,13 @@ def quiet_chats(db) -> set[int]:
 
 
 def _payload(b: Broadcast, chat_id: int) -> dict:
-    from .push import _open_button
-
     p: dict = {"chat_id": chat_id, "text": _text(b), "parse_mode": "HTML"}
     url = image_url(b)
     # картинка над текстом, крупно; без картинки — без превью ссылок
     p["link_preview_options"] = ({"url": url, "prefer_large_media": True, "show_above_text": True} if url else {"is_disabled": True})
-    btn = _open_button("Открыть COFI")
-    if btn:
-        p["reply_markup"] = {"inline_keyboard": [[btn]]}
+    kb = keyboard(b)
+    if kb:
+        p["reply_markup"] = kb
     return p
 
 

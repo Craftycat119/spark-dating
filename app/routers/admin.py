@@ -524,6 +524,7 @@ def broadcast(background: BackgroundTasks, subject: str = Form(..., min_length=1
               body: str = Form(..., min_length=1, max_length=3900), everyone: bool = Form(False),
               pin: bool = Form(False), newcomers: bool = Form(False), only_new: bool = Form(False), loud: bool = Form(False),
               kind: str = Form("news"), advertiser: str = Form("", max_length=300),
+              link: str = Form("", max_length=500), button: str = Form("Перейти", max_length=40),
               image: UploadFile | None = File(None), video: UploadFile | None = File(None),
               _: User = Depends(admin_user), db: Session = Depends(get_db)):
     """Новость через Telegram-бота: картинка (если есть) и текст — одним сообщением.
@@ -534,6 +535,7 @@ def broadcast(background: BackgroundTasks, subject: str = Form(..., min_length=1
     if not push.enabled():
         raise HTTPException(503, "Telegram-бот не настроен: укажите TELEGRAM_BOT_TOKEN в .env")
     data = BroadcastIn(subject=subject, body=body, everyone=everyone)
+    link = _check_link(link)
     has_video = video is not None and bool(video.filename)
     if has_video and image is not None and image.filename:
         raise HTTPException(422, "Выберите что-то одно: картинку или видео")
@@ -549,7 +551,7 @@ def broadcast(background: BackgroundTasks, subject: str = Form(..., min_length=1
         db.execute(Broadcast.__table__.update().values(newcomers=False))
     b = Broadcast(subject=data.subject.strip(), body=data.body.strip(), image_name=image_name, video_name=video_name, everyone=data.everyone,
                   recipients=len(chats), pin=pin or newcomers, newcomers=newcomers, loud=loud, kind=kind,
-                  advertiser=advertiser.strip() if kind == "ads" else "",
+                  advertiser=advertiser.strip() if kind == "ads" else "", link=link, button=button.strip() or "Перейти",
                   status="sending" if chats else "sent")
     db.add(b)
     db.commit()
@@ -645,7 +647,7 @@ def _broadcast_out(b, db: Session | None = None) -> dict:
 
     # дослать можно разосланному всем посту (не «только новым», где получателей не было)
     missing = len(resend_targets(b, _bc_audience(db, b.everyone, b.kind))) if db is not None and b.status == "sent" and b.recipients else 0
-    return {"reasons": reasons_summary(b), "missing": missing, "loud": b.loud, "kind": b.kind, "advertiser": b.advertiser,"id": b.id, "subject": b.subject, "body": b.body, "everyone": b.everyone, "status": b.status,
+    return {"reasons": reasons_summary(b), "missing": missing, "loud": b.loud, "kind": b.kind, "advertiser": b.advertiser, "link": b.link or "", "button": b.button or "Перейти", "id": b.id, "subject": b.subject, "body": b.body, "everyone": b.everyone, "status": b.status,
             "pin": b.pin, "newcomers": b.newcomers,
             "recipients": b.recipients, "sent": b.sent, "failed": b.failed,
             "image_url": f"/pub/broadcast/{b.image_name}" if b.image_name else None, "public_image": image_url(b),
@@ -684,6 +686,7 @@ def broadcast_edit(bid: int, data: BroadcastEdit, background: BackgroundTasks, _
 @router.post("/broadcasts/{bid}/edit")
 def broadcast_edit_full(bid: int, background: BackgroundTasks, subject: str = Form(..., min_length=1, max_length=200),
                         body: str = Form(..., min_length=1, max_length=3900), remove_image: bool = Form(False),
+                        link: str | None = Form(None, max_length=500), button: str | None = Form(None, max_length=40),
                         image: UploadFile | None = File(None), _: User = Depends(admin_user), db: Session = Depends(get_db)):
     """Изменить текст и картинку (заменить, добавить или убрать) у всех получателей."""
     from .. import broadcasts
@@ -707,6 +710,10 @@ def broadcast_edit_full(bid: int, background: BackgroundTasks, subject: str = Fo
         b.image_name = _save_broadcast_image(image)  # новое имя файла — Telegram скачает новую картинку
     elif remove_image:
         b.image_name = None
+    if link is not None:  # кнопка-ссылка: поменять, добавить или убрать (пустая ссылка)
+        b.link = _check_link(link)
+    if button is not None:
+        b.button = button.strip() or "Перейти"
     b.subject, b.body = data.subject.strip(), data.body.strip()
     db.commit()
     background.add_task(broadcasts.edit, b.id)
@@ -1043,6 +1050,28 @@ def feed_ad_link(ad_id: int, data: FeedAdLink, _: User = Depends(admin_user), db
     ad.link = _check_link(data.link)
     ad.button = data.button.strip() or "Перейти"
     db.commit()
+    return _feed_ad_out(ad)
+
+
+@router.post("/feed-ads/{ad_id}/image")
+def feed_ad_image(ad_id: int, remove: bool = Form(False), image: UploadFile | None = File(None),
+                  _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Заменить, добавить или убрать картинку у уже созданной рекламы."""
+    from ..models import FeedAd
+
+    ad = db.get(FeedAd, ad_id)
+    if not ad:
+        raise HTTPException(404, "Реклама не найдена")
+    old = ad.image_path
+    if image is not None and image.filename:
+        ad.image_path = storage.save_image(storage.read_limited(image, settings.max_image_mb), "ads")
+    elif remove:
+        ad.image_path = None
+    else:
+        raise HTTPException(422, "Выберите картинку")
+    db.commit()
+    if old and old != ad.image_path:
+        (settings.media_dir / old).unlink(missing_ok=True)
     return _feed_ad_out(ad)
 
 
