@@ -144,6 +144,39 @@ def notify_message(recipient, sender_name: str, conversation_id: int, preview: s
     _in_background(_send, recipient.telegram_id, text, [_open_button("Открыть чат", chat=conversation_id)])
 
 
+REACTION_NAMES = {"love": "❤️ «Люблю»", "lol": "😂 «Смешно»", "wow": "😮 «Ого»", "sad": "😢 «Грустно»", "fire": "🔥 «Огонь»",
+                  "like": "👍 «Класс»"}
+_last_reaction_notice: dict[tuple[int, int], float] = {}
+
+
+def notify_sticker(recipient, sender_name: str, conversation_id: int) -> None:
+    """Стикер с Кофиком — отдельным понятным сообщением бота (без «kofik:…» в тексте)."""
+    if not away(recipient.id) or not can_notify(recipient):
+        return
+    key = (recipient.id, conversation_id)
+    now = time.time()
+    with _lock:
+        if now - _last_message_notice.get(key, 0) < MESSAGE_PAUSE:
+            return
+        _last_message_notice[key] = now
+    _in_background(_send, recipient.telegram_id, f"🧶 {sender_name} прислал(а) вам стикер", [_open_button("Открыть чат", chat=conversation_id)])
+
+
+def notify_reaction(recipient, sender_name: str, conversation_id: int, reaction: str, quote: str) -> None:
+    """Кто-то поставил реакцию на ваше сообщение (не чаще раза в минуту на чат — чтобы не спамить)."""
+    if not away(recipient.id) or not can_notify(recipient):
+        return
+    key = (recipient.id, conversation_id)
+    now = time.time()
+    with _lock:
+        if now - _last_reaction_notice.get(key, 0) < 60:
+            return
+        _last_reaction_notice[key] = now
+    q = f":\n«{quote[:120]}»" if quote else ""
+    _in_background(_send, recipient.telegram_id, f"{REACTION_NAMES.get(reaction, '❤️')} — {sender_name} отреагировал(а) на ваше сообщение{q}",
+                   [_open_button("Открыть чат", chat=conversation_id)])
+
+
 def notify_match(recipient, other_name: str, conversation_id: int) -> None:
     if not away(recipient.id) or not can_notify(recipient):
         return

@@ -33,6 +33,27 @@ function applyDevice() {
   if (was !== isDesktop() && app.firstElementChild) rerender(); // окно растянули или сузили — экран под новый вид
 }
 DESKTOP_MQ.addEventListener?.("change", applyDevice);
+
+// ---------- Автообновление ----------
+// Приложение в Telegram часто остаётся открытым днями, и после обновления сервера у человека работает старый код:
+// новые стикеры и реакции у него не видны. Сверяем версию при возвращении в приложение и раз в 10 минут;
+// если вышла новая — перезагружаемся, но не посреди набора сообщения или загрузки файла.
+// версия кода, который сейчас запущен, — из адреса этого файла (/static/v/<версия>/js/app.js)
+const bootVersion = (import.meta.url.match(/\/static\/v\/([^/]+)\//) || [])[1] || null;
+async function checkVersion() {
+  if (!bootVersion) return; // разработка: файлы без версии
+  try {
+    const cfg = await fetch("/api/config", { cache: "no-store" }).then((r) => r.json());
+    if (!cfg.version || cfg.version === bootVersion) return;
+    const busy = document.querySelector(".composer textarea")?.value.trim() || document.querySelector(".upload-status:not([hidden])")
+      || document.querySelector(".circle-recorder, .rec-bar, .scanner");
+    if (busy) return; // обновимся при следующей проверке
+    location.reload();
+  } catch { /* нет сети — проверим позже */ }
+}
+checkVersion();
+setInterval(checkVersion, 10 * 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
 applyDevice();
 // На компьютере анкета и реклама открываются окном поверх страницы: щелчок мимо окна закрывает его
 document.addEventListener("pointerdown", (e) => {

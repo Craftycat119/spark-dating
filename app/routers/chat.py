@@ -170,7 +170,11 @@ def react(conv_id: int, message_id: int, data: ReactIn, user: User = Depends(cur
     except ValueError:
         r = {}
     if data.reaction:
+        was = r.get(str(user.id))
         r[str(user.id)] = data.reaction
+        if m.sender_id != user.id and was != data.reaction:  # реакция на чужое сообщение — автору в Telegram
+            quote = m.text if m.kind == "text" else ("Стикер" if m.kind == "sticker" else MEDIA_PREVIEW.get(m.kind, ""))
+            push.notify_reaction(conv.other(user.id), user.name, conv.id, data.reaction, quote)
     else:
         r.pop(str(user.id), None)
     m.reactions_json = json.dumps(r)
@@ -217,7 +221,10 @@ def send_message(conv_id: int, data: MessageIn, background: BackgroundTasks, use
         reply_to = target.id if target and target.conversation_id == conv.id else None
     msg = _store(db, conv, Message(conversation_id=conv.id, sender_id=user.id, kind=data.kind, text=text, reply_to_id=reply_to))
     _publish(conv, msg)
-    push.notify_message(conv.other(user.id), user.name, conv.id, "Стикер" if data.kind == "sticker" else text)
+    if data.kind == "sticker":
+        push.notify_sticker(conv.other(user.id), user.name, conv.id)
+    else:
+        push.notify_message(conv.other(user.id), user.name, conv.id, text)
     _maybe_bot_reply(conv, user, background)
     return message_out(msg)
 

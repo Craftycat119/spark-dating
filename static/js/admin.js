@@ -499,7 +499,9 @@ async function openConversation(id) {
       case "video": return `<video src="${esc(m.media_url)}" controls preload="metadata"></video>`;
       case "circle": return `<video class="circlev" src="${esc(m.media_url)}" controls preload="metadata"></video>`;
       case "voice": return `<audio src="${esc(m.media_url)}" controls preload="none"></audio>`;
-      case "sticker": return `<span style="font-size:48px">${esc(m.text)}</span>`;
+      case "sticker": return /^kofik:[a-z]+-\d+$/.test(m.text)
+        ? `<img src="/static/img/kofik/${esc(m.text.slice(6))}.webp" alt="Стикер" style="width:120px;height:120px;object-fit:contain">`
+        : `<span style="font-size:48px">${esc(m.text)}</span>`;
       case "call": return `<div class="bubble">${m.text === "video" ? "Видеозвонок" : "Аудиозвонок"}</div>`;
       default: return `<div class="bubble">${esc(m.text)}</div>`;
     }
