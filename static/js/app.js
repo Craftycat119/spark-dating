@@ -120,11 +120,12 @@ async function boot() {
   if (!state.me) state.guest = await api.get("/api/guest/me").catch(() => null);
   await enterFromTelegram();
   if (state.me) afterLogin();
-  // ссылки из уведомлений бота: /?chat=ID открывает чат, /?call=ID — входящий звонок
+  // ссылки из уведомлений бота: /?chat=ID открывает чат, /?call=ID — входящий звонок, /?page=likes — «Отклики»
   const params = new URLSearchParams(location.search);
-  if (params.has("chat") || params.has("call")) {
+  if (params.has("chat") || params.has("call") || params.has("page")) {
     history.replaceState(null, "", location.pathname + (location.hash || "#/"));
     if (state.me && params.get("chat")) navigate(`#/chat/${Number(params.get("chat"))}`);
+    if (state.me && params.get("page") === "likes") navigate("#/likes");
     if (state.me && params.get("call") && state.config.calls_enabled) joinPendingCall(params.get("call"));
   }
   onRoute(route);
@@ -135,7 +136,7 @@ async function boot() {
 /**
  * Открыли COFI как мини-приложение Telegram. Сразу не входим: человек видит стартовый экран и сам выбирает
  * «Войти через Telegram» (вход мгновенный, без перехода в бота). Сразу входим только по кнопкам из уведомлений
- * бота (?chat=, ?call=): это уже зарегистрированный человек, лишний экран ему не нужен.
+ * бота (?chat=, ?call=, ?page=): это уже зарегистрированный человек, лишний экран ему не нужен.
  */
 async function enterFromTelegram() {
   tgInitData = telegramInitData(); // запоминаем до очистки адреса
@@ -144,7 +145,7 @@ async function enterFromTelegram() {
   try { tgApp()?.ready(); tgApp()?.expand(); } catch { /* старый Telegram */ }
   setupTelegramMenu();
   watchHomeScreen();
-  const fromNotification = /[?&](chat|call)=/.test(location.search);
+  const fromNotification = /[?&](chat|call|page)=/.test(location.search);
   if (state.me && !state.me.birth_date && !state.me.is_admin && !fromNotification) {
     // анкета даже не начата (вход случился сам, как в прошлой версии): показываем стартовый экран
     try { await api.post("/api/auth/logout"); } catch { /* всё равно покажем стартовый экран */ }

@@ -177,6 +177,23 @@ def notify_reaction(recipient, sender_name: str, conversation_id: int, reaction:
                    [_open_button("Открыть чат", chat=conversation_id)])
 
 
+LIKE_PAUSE = 600  # не чаще одного уведомления о лайках за 10 минут — чтобы популярные анкеты не заспамило
+_last_like_notice: dict[int, float] = {}
+
+
+def notify_like(recipient, liker_name: str) -> None:
+    """Вам поставили лайк (ещё без пары): зовём в «Отклики» — ответите взаимностью, будет пара."""
+    if not can_notify(recipient):
+        return
+    now = time.time()
+    with _lock:
+        if now - _last_like_notice.get(recipient.id, 0) < LIKE_PAUSE:
+            return
+        _last_like_notice[recipient.id] = now
+    _in_background(_send, recipient.telegram_id, f"❤️ {liker_name} поставил(а) вам лайк. Лайкните в ответ — и будет пара",
+                   [_open_button("Посмотреть", page="likes")])
+
+
 def notify_match(recipient, other_name: str, conversation_id: int) -> None:
     if not away(recipient.id) or not can_notify(recipient):
         return

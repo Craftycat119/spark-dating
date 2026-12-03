@@ -272,6 +272,7 @@ def swipe(data: SwipeIn, background: BackgroundTasks, user: User = Depends(curre
     if blocks.between(db, user.id, target.id) or not compatible(user.gender, user.looking_for, target.gender, target.looking_for):
         raise HTTPException(404, "Анкета больше не доступна")
     existing = db.scalar(select(Swipe).where(Swipe.from_user_id == user.id, Swipe.to_user_id == target.id))
+    new_like = data.like and not (existing and existing.liked)
     if existing:
         # «Дальше» на втором круге по уже лайкнутой анкете лайк НЕ снимает — просто листаем дальше.
         # Снять лайк можно только явно: «Вернуть последнюю анкету» или в разделе «Отклики».
@@ -289,6 +290,8 @@ def swipe(data: SwipeIn, background: BackgroundTasks, user: User = Depends(curre
         select(Swipe).where(Swipe.from_user_id == target.id, Swipe.to_user_id == user.id, Swipe.liked.is_(True))
     )
     if not reverse:
+        if new_like and not target.is_bot:
+            push.notify_like(target, user.name)
         return {"match": False}
     if reverse.recycled_at is not None:  # их лайк был на втором круге — теперь пара, из ленты анкета уходит
         reverse.recycled_at = None
