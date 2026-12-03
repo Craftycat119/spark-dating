@@ -116,6 +116,8 @@ async function boot() {
     if (ex.status === 0) return offlineScreen();
     state.me = null;
   }
+  // гостевая ссылка (/g/<код>) без регистрации: только лента «Питомцы»
+  if (!state.me) state.guest = await api.get("/api/guest/me").catch(() => null);
   await enterFromTelegram();
   if (state.me) afterLogin();
   // ссылки из уведомлений бота: /?chat=ID открывает чат, /?call=ID — входящий звонок
@@ -379,6 +381,10 @@ function route() {
   if (page === "legal") return renderTerms({ screen, go, doc: currentHash().split("/")[2] });
   if (page === "ads") return renderAds({ screen, go, loggedIn: !!state.me });
   if (page === "help") return state.me ? go("#/support") : renderGuestSupport({ screen, go });
+  if (!state.me && state.guest && page !== "auth") {
+    if (page !== "animals") return go("#/animals");
+    return renderAnimals({ screen: (html, o = {}) => screen(html, { ...o, nav: false }), state, go, guest: true });
+  }
   if (!state.me) { const m = nextAuthMode; nextAuthMode = "login"; return renderAuth(m); }
   const step = onboardingStep(state.me);
   const [, name, arg] = currentHash().split("/");
@@ -1632,7 +1638,7 @@ async function renderFeed() {
         deck.replaceChildren(h(`<div class="empty"><p class="lead">Начинаем второй круг…</p></div>`));
         return;
       }
-      return state.me.max_distance_km >= 7000
+      return state.me.max_distance_km >= 12000
         ? empty("Пока никого", "Новых анкет пока нет. Загляните позже: люди регистрируются каждый день.", "Открыть профиль", () => go("#/settings"))
         : empty("Рядом пока никого", `В радиусе ${fmtKm(state.me.max_distance_km)} км новых анкет нет. Увеличьте радиус в профиле или добавьте интересов.`, "Открыть профиль", () => go("#/settings"));
     }
@@ -2828,8 +2834,8 @@ function circleEl(m, mine, time) {
 
 // ---------------- Профиль и настройки ----------------
 
-// Радиус поиска: ступени вместо сплошной шкалы — и 5 км, и 7000 км выставляются одним движением
-const RADIUS_STEPS = [1, 2, 3, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 7000];
+// Радиус поиска: ступени вместо сплошной шкалы — и 5 км, и 12 000 км выставляются одним движением
+const RADIUS_STEPS = [1, 2, 3, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 7000, 10000, 12000];
 const radiusIndex = (km) => RADIUS_STEPS.reduce((best, v, i) => (Math.abs(v - km) < Math.abs(RADIUS_STEPS[best] - km) ? i : best), 0);
 const fmtKm = (km) => Number(km).toLocaleString("ru-RU");
 const ageHi = (n) => (Number(n) >= 65 ? "65+" : String(n));

@@ -47,7 +47,7 @@ function route() {
   closeDrawer();
   // раздел по адресу; неизвестный — «Обзор». (Раньше «?? overview()» срабатывал и после разделов,
   // которые ничего не возвращают, — «Рассылка» сразу затиралась «Обзором»)
-  const view = { overview, users, chats: readChats ? chats : null, mail, support, animals, feedads }[name];
+  const view = { overview, users, chats: readChats ? chats : null, mail, support, animals, feedads, guests }[name];
   if (view) view(arg); else overview();
 }
 
@@ -78,7 +78,7 @@ function feedHtml(f) {
       <div><b>${hidden.reduce((s, [, n]) => s + n, 0)}</b><span>Не видны в ленте</span></div>
     </div>
     ${hidden.length ? `<p class="muted small" style="margin-top:8px">Почему не видны: ${hidden.map(([k, n]) => `${esc(k)} — ${n}`).join(" · ")}</p>` : ""}
-    <p class="muted small">Ещё лента учитывает, кого ищет каждый из двух (парня, девушку, всех), и радиус до 7000 км: Россия и Вьетнам дальше друг от друга.</p>`;
+    <p class="muted small">Ещё лента учитывает, кого ищет каждый из двух (парня, девушку, всех), и радиус до 12 000 км: Россия и Вьетнам дальше друг от друга.</p>`;
 }
 
 function funnelHtml(f) {
@@ -436,7 +436,7 @@ function editUser(u) {
         <label class="field"><span>Знак зодиака</span><select class="input" name="zodiac">${opts(cfg.zodiac, pr.zodiac, "—")}</select></label>
         <label class="field"><span>Рост, см</span><input class="input" type="number" name="height_cm" min="100" max="250" value="${pr.height_cm ?? ""}"></label>
         ${teen ? "" : `<label class="field"><span>Вес, кг</span><input class="input" type="number" name="weight_kg" min="30" max="250" value="${pr.weight_kg ?? ""}"></label>`}
-        <label class="field"><span>Радиус поиска, км</span><input class="input" type="number" name="max_distance_km" min="1" max="7000" value="${pr.max_distance_km ?? 50}"></label>
+        <label class="field"><span>Радиус поиска, км</span><input class="input" type="number" name="max_distance_km" min="1" max="12000" value="${pr.max_distance_km ?? 50}"></label>
       </div>
       <label class="check-row"><input type="checkbox" name="show_identity" ${pr.show_identity !== false ? "checked" : ""}> Показывать пол в анкете</label>
       ${teen ? "" : `<label class="check-row"><input type="checkbox" name="show_orientation" ${pr.show_orientation !== false ? "checked" : ""}> Показывать сексуальность</label>`}
@@ -1027,6 +1027,65 @@ async function loadBroadcasts() {
         } catch (ex) { toast(ex.message, { error: true }); }
       };
     });
+  });
+}
+
+
+// ---------- Гостевой доступ: ссылка без регистрации, только просмотр «Питомцев» ----------
+async function guests() {
+  view.innerHTML = `<h1>Гостевой доступ</h1>
+    <p class="muted">Ссылка для отдельного человека без регистрации. По ней открывается только лента «Питомцы» — смотреть объявления и фото.
+      Знакомства, чаты, анкеты людей, кнопка «Помочь» и контакты гостю недоступны. Доступ можно закрыть в любой момент — ссылка перестанет работать сразу.</p>
+    <form class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;max-width:640px" data-guest-form>
+      <label class="field" style="flex:2;min-width:220px"><span>Для кого (видите только вы)</span><input class="input" name="name" maxlength="120" required placeholder="Например: Мария, приют «Лапки»"></label>
+      <label class="field" style="flex:1;min-width:140px"><span>Срок, дней</span><input class="input" type="number" name="days" min="1" max="3650" placeholder="бессрочно"></label>
+      <button class="btn">Создать ссылку</button>
+    </form>
+    <h2 style="margin-top:32px">Ссылки</h2>
+    <div class="guest-list"><p class="muted">Загрузка…</p></div>`;
+  $("[data-guest-form]", view).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      const g = await api.post("/api/admin/guests", { name: f.name.value, days: f.days.value ? Number(f.days.value) : null });
+      try { await navigator.clipboard.writeText(g.link); toast("Ссылка создана и скопирована — отправьте её человеку"); } catch { toast("Ссылка создана — скопируйте её ниже"); }
+      f.reset();
+      loadGuests();
+    } catch (ex) { toast(ex.message, { error: true }); }
+  };
+  loadGuests();
+}
+
+async function loadGuests() {
+  const box = $(".guest-list", view);
+  if (!box) return;
+  let list;
+  try { list = await api.get("/api/admin/guests"); } catch (ex) { box.innerHTML = `<p class="error-text">${esc(ex.message)}</p>`; return; }
+  if (!list.length) { box.innerHTML = '<p class="muted">Ссылок пока нет.</p>'; return; }
+  const day = (iso) => (iso ? new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+  box.innerHTML = list.map((g) => `<div class="bc-item" data-id="${g.id}"><div class="bc-body">
+      <b>${esc(g.name)}</b> ${g.active ? '<span class="tag ok">работает</span>' : `<span class="tag">${g.revoked ? "закрыта" : "срок истёк"}</span>`}
+      <p class="muted small">${[g.expires_at ? `до ${day(g.expires_at)}` : "бессрочно", `заходил: ${g.visits}`, g.last_seen_at ? `последний раз ${day(g.last_seen_at)}` : "ещё не открывал"].join(" · ")}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0">
+        <input class="input" readonly value="${esc(g.link)}" style="flex:1;min-width:240px" data-link>
+        <button class="btn quiet" data-copy>Скопировать</button>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn quiet" data-toggle>${g.revoked ? "Открыть доступ" : "Закрыть доступ"}</button>
+        <button class="btn danger" data-del>Удалить</button>
+      </div></div></div>`).join("");
+  $$(".bc-item", box).forEach((el) => {
+    const g = list.find((x) => x.id === Number(el.dataset.id));
+    $("[data-copy]", el).onclick = async () => {
+      try { await navigator.clipboard.writeText(g.link); toast("Ссылка скопирована"); } catch { $("[data-link]", el).select(); toast("Выделили ссылку — скопируйте её"); }
+    };
+    $("[data-toggle]", el).onclick = async () => {
+      try { await api.post(`/api/admin/guests/${g.id}/active`, { active: g.revoked }); loadGuests(); } catch (ex) { toast(ex.message, { error: true }); }
+    };
+    $("[data-del]", el).onclick = async () => {
+      if (!(await confirmDialog(`Удалить ссылку для «${g.name}»? Она перестанет работать.`, "Удалить"))) return;
+      try { await api.del(`/api/admin/guests/${g.id}`); loadGuests(); } catch (ex) { toast(ex.message, { error: true }); }
+    };
   });
 }
 

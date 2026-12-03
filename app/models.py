@@ -85,7 +85,7 @@ class User(Base):
     lat: Mapped[float | None] = mapped_column(Float)
     lon: Mapped[float | None] = mapped_column(Float)
     location_updated_at: Mapped[datetime | None] = mapped_column(DateTime)
-    max_distance_km: Mapped[int] = mapped_column(Integer, default=7000)  # по умолчанию максимум; меняется только в профиле
+    max_distance_km: Mapped[int] = mapped_column(Integer, default=12000)  # по умолчанию максимум; меняется только в профиле
     # возраст тех, кого показывать в ленте знакомств (18+); 65 — это «65 и старше»
     age_min: Mapped[int] = mapped_column(Integer, default=18)
     age_max: Mapped[int] = mapped_column(Integer, default=65)
@@ -370,6 +370,22 @@ class TelegramChatLang(Base):
     chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     lang: Mapped[str] = mapped_column(String(8), default="ru")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class GuestPass(Base):
+    """Гостевой доступ по ссылке без регистрации: только просмотр ленты «Питомцы».
+    Гость — не пользователь: у него нет анкеты, чатов, ленты знакомств; доступ можно отозвать в любой момент."""
+
+    __tablename__ = "guest_passes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))  # для кого ссылка — видно только администрации
+    token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    visits: Mapped[int] = mapped_column(Integer, default=0)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class AppFlag(Base):

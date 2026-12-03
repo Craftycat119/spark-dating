@@ -91,7 +91,7 @@ def get_feed(limit: int = 10, user: User = Depends(current_user), db: Session = 
     # анкеты второго круга (recycled_at) снова в ленте; остальные свайпнутые — нет
     swiped = set(db.scalars(select(Swipe.to_user_id).where(Swipe.from_user_id == user.id, Swipe.recycled_at.is_(None)))) | blocks.hidden_ids(db, user.id)
     liked_before = set(db.scalars(select(Swipe.to_user_id).where(Swipe.from_user_id == user.id, Swipe.recycled_at.is_not(None))))
-    radius = min(user.max_distance_km or 50, settings.max_distance_km)  # не дальше 7000 км, даже если сохранено больше
+    radius = min(user.max_distance_km or 50, settings.max_distance_km)  # не дальше 12 000 км, даже если сохранено больше
     my_set, my_n, my_goals = set(user.interests), len(user.interests), set(user.goals)
     # всё о себе считаем один раз, а не для каждой из тысяч анкет
     me_id, me_demo, me_group, me_gender, me_looking = user.id, bool(user.is_demo), user.age_group, user.gender, user.looking_for

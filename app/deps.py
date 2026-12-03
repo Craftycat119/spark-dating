@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import get_db
-from .models import ActivityDay, AuthSession, User, utcnow
+from .models import ActivityDay, AuthSession, GuestPass, User, utcnow
 from .security import hash_secret, new_session_token
 
 COOKIE_NAME = "spark_session"
+GUEST_COOKIE = "cofi_guest"
 
 
 def client_ip(request: Request) -> str:
@@ -94,6 +95,47 @@ def _count_visit(db: Session, user_id: int, day: date) -> None:
         row.visits += 1
     else:
         db.add(ActivityDay(user_id=user_id, day=day, visits=1))
+
+
+def guest_from_request(db: Session, request: Request) -> GuestPass | None:
+    """Действующий гостевой доступ по cookie (выдаётся по ссылке /g/<код>)."""
+    token = request.cookies.get(GUEST_COOKIE)
+    if not token or len(token) > 64:
+        return None
+    g = db.scalar(select(GuestPass).where(GuestPass.token == token))
+    if not g or g.revoked or (g.expires_at and g.expires_at < utcnow()):
+        return None
+    return g
+
+
+class GuestViewer:
+    """Гость в ленте «Питомцы»: не администратор, без геопозиции и без контактов."""
+
+    is_admin = False
+    is_guest = True
+    lat = lon = None
+    id = None
+    age_group = "adult"
+
+    def __init__(self, guest: GuestPass):
+        self.guest = guest
+
+
+def pet_viewer(request: Request, db: Session = Depends(get_db)) -> User | GuestViewer:
+    """Кто смотрит ленту «Питомцы»: вошедший пользователь или гость по ссылке. Больше гостю ничего не доступно."""
+    try:
+        return current_user(request, db)
+    except HTTPException:
+        guest = guest_from_request(db, request)
+        if not guest:
+            raise
+        now = utcnow()
+        if not guest.last_seen_at or (now - guest.last_seen_at).total_seconds() > VISIT_GAP:
+            guest.visits = (guest.visits or 0) + 1
+        if not guest.last_seen_at or (now - guest.last_seen_at).total_seconds() > 60:
+            guest.last_seen_at = now
+            db.commit()
+        return GuestViewer(guest)
 
 
 def admin_user(user: User = Depends(current_user)) -> User:

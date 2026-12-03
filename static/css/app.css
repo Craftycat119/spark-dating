@@ -1180,3 +1180,12 @@ html { overflow-x: hidden; max-width: 100%; }
 .sticker-panel { align-content: start; grid-auto-rows: max-content; }
 .sticker-panel .packs { position: sticky; top: -10px; z-index: 1; min-height: 44px; margin: -10px -10px 4px; padding: 8px 10px; background: var(--surface); scrollbar-width: none; }
 .sticker-panel .packs::-webkit-scrollbar { display: none; }
+
+/* гостевой просмотр «Питомцев» по ссылке */
+.guest-bar { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; padding: 12px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; color: var(--text-soft); }
+.guest-bar .ph { color: var(--orange); font-size: 20px; flex: none; }
+.guest-bar span { flex: 1; }
+.guest-bar a { color: var(--orange); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.animals .pet-nav span.help-btn { visibility: hidden; }
+.screen.no-nav.animals .pet-nav { bottom: calc(12px + env(safe-area-inset-bottom)); }
+.screen.no-nav.animals { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }

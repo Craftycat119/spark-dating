@@ -20,7 +20,7 @@ from .ages import MIN_AGE, TEEN_GOALS
 from .legal import TERMS_VERSION
 from .interests import ADULT_ONLY_INTERESTS, GENDERS, LOOKING_FOR, MIN_INTERESTS, ORIENTATIONS, ORIENTATIONS_BY_GENDER, SURVEY, TEEN_GENDERS, ZODIAC
 from .database import get_db, init_db
-from .deps import current_user
+from .deps import GUEST_COOKIE, current_user, guest_from_request
 from .models import Conversation, User
 from .realtime import set_loop
 from .seed_pets import seed_pets
@@ -76,6 +76,11 @@ async def lifespan(_app: FastAPI):
             if not db.get(AppFlag, "radius_default_7000"):
                 db.execute(_U2.__table__.update().where(_U2.max_distance_km == 50).values(max_distance_km=settings.max_distance_km))
                 db.add(AppFlag(key="radius_default_7000"))
+                db.commit()
+            # максимум вырос до 12 000 км: у кого стоял прежний максимум (7000) — ставим новый, один раз
+            if not db.get(AppFlag, "radius_max_12000"):
+                db.execute(_U2.__table__.update().where(_U2.max_distance_km == 7000).values(max_distance_km=settings.max_distance_km))
+                db.add(AppFlag(key="radius_max_12000"))
                 db.commit()
         except Exception:  # noqa: BLE001
             log.exception("Не удалось обновить радиус поиска по умолчанию")
@@ -216,13 +221,60 @@ def broadcast_image(name: str):
     return FileResponse(path, media_type=kind, headers={"Cache-Control": "public, max-age=604800"})
 
 
+@app.get("/g/{token}")
+def guest_enter(token: str, request: Request, db: Session = Depends(get_db)):
+    """Гостевая ссылка: без регистрации, только просмотр ленты «Питомцы»."""
+    from fastapi.responses import RedirectResponse
+
+    from .models import GuestPass, utcnow
+
+    g = db.scalar(select(GuestPass).where(GuestPass.token == token)) if len(token) <= 64 else None
+    if not g or g.revoked or (g.expires_at and g.expires_at < utcnow()):
+        return HTMLResponse('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+                            '<body style="font-family:system-ui;background:#1a120e;color:#f3e9e2;display:grid;place-items:center;min-height:90vh;text-align:center">'
+                            '<div><h1>Ссылка не работает</h1><p>Доступ закрыт или срок истёк. Попросите новую ссылку у администрации COFI.</p>'
+                            '<p><a style="color:#f2621f" href="/">Открыть COFI</a></p></div>', status_code=410)
+    secure = settings.cookie_secure or request.url.scheme == "https"
+    if g.expires_at:
+        max_age = max(60, int((g.expires_at - utcnow()).total_seconds()))
+    else:
+        max_age = 365 * 86400
+    resp = RedirectResponse("/#/animals", status_code=303)
+    resp.set_cookie(GUEST_COOKIE, token, max_age=max_age, httponly=True, secure=secure, samesite="lax")
+    return resp
+
+
+@app.get("/api/guest/me")
+def guest_me(request: Request, db: Session = Depends(get_db)):
+    g = guest_from_request(db, request)
+    if not g:
+        raise HTTPException(401, "Гостевой доступ не найден")
+    return {"guest": True, "access": ["animals"]}
+
+
+@app.post("/api/guest/logout")
+def guest_logout():
+    resp = JSONResponse({"status": "ok"})
+    resp.delete_cookie(GUEST_COOKIE)
+    return resp
+
+
 @app.get("/media/{rel:path}")
-def media(rel: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Файлы отдаются только авторизованным: чат — участникам, кадр сканера — владельцу и админу."""
+def media(rel: str, request: Request, db: Session = Depends(get_db)):
+    """Файлы отдаются только авторизованным: чат — участникам, кадр сканера — владельцу и админу.
+    Гостю по ссылке — только фото питомцев."""
     path = resolve(rel)
     if not path:
         raise HTTPException(404)
     parts = rel.split("/")
+    try:
+        user = current_user(request, db)
+    except HTTPException:
+        if parts[0] == "animals" and guest_from_request(db, request):
+            from .storage import EXT_TYPE
+
+            return FileResponse(path, media_type=EXT_TYPE.get(path.suffix.lower()), headers={"Cache-Control": "private, max-age=86400"})
+        raise
     if parts[0] in ("photos", "gallery", "animals", "ads"):
         pass
     elif parts[0] == "selfies":

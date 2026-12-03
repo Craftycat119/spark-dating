@@ -17,6 +17,7 @@ const w = (x) => EN[x] ?? CITY_EN[x] ?? x;
 export const EN = {
   // ---- добавлено: опрос, ошибки, подсказки ----
   "Кофик": "Kofik",
+  "Гостевой просмотр объявлений о питомцах": "Guest view of pet listings",
   "Влюблён": "In love",
   "Настроение": "Mood",
   "Вьетнам": "Vietnam",

@@ -181,10 +181,10 @@ def test_feed_second_round_skips_and_likes():
 
 
 
-def test_radius_capped_at_7000_km():
+def test_radius_capped_at_12000_km():
     me = make_user("far@x.io", name="Далеко")
     me.put("/api/profile", json={"max_distance_km": 20000})
-    assert me.get("/api/profile").json()["max_distance_km"] == 7000
+    assert me.get("/api/profile").json()["max_distance_km"] == 12000
     me.put("/api/profile", json={"max_distance_km": 5})
     assert me.get("/api/profile").json()["max_distance_km"] == 5
 
@@ -223,7 +223,7 @@ def test_city_from_location_and_hide_switch():
 
 def test_new_user_gets_max_radius():
     me = make_user("radius@x.io", name="Новичок")
-    assert me.get("/api/profile").json()["max_distance_km"] == 7000
+    assert me.get("/api/profile").json()["max_distance_km"] == 12000
 
 
 

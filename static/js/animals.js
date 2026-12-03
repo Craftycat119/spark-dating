@@ -16,19 +16,20 @@ export function feedTabs(active, me) {
 
 let currentMe = null; // для подстановки своего Telegram в заявку «Помочь»
 
-export async function renderAnimals({ screen, state, go }) {
+export async function renderAnimals({ screen, state, guest = false }) {
   currentMe = state.me;
   let category = sessionStorage.getItem("animals-cat") || "";
   let items = [], index = 0;
-  const adult = state.me.age_group === "adult";
+  // гость по ссылке: только смотрит — без «Помочь», контактов и других разделов
+  const adult = !guest && state.me.age_group === "adult";
   const root = screen(`
     <div class="topbar"><span class="logo">cofi<span>°</span></span></div>
-    ${feedTabs("animals", state.me)}
+    ${guest ? `<div class="guest-bar">${icons.paw}<span>Гостевой просмотр объявлений о питомцах</span><a href="#/auth">Войти</a></div>` : feedTabs("animals", state.me)}
     <div class="cat-chips">${CATS.map(([k, l]) => `<button class="chip" data-cat="${k}" aria-pressed="${k === category}">${l}</button>`).join("")}</div>
     <div class="pet-stage"><div class="skeleton" style="position:relative;height:420px"></div></div>
     <div class="pet-nav" hidden>
       <button class="icon-btn" data-prev aria-label="Назад">${icons.back}</button>
-      <button class="btn help-btn" data-help>${icons.heart} Помочь</button>
+      ${guest ? '<span class="help-btn"></span>' : `<button class="btn help-btn" data-help>${icons.heart} Помочь</button>`}
       <button class="icon-btn flip" data-next aria-label="Вперёд">${icons.back}</button>
     </div>
     <p class="swipe-hint pet-count"></p>`, { cls: "animals" });
@@ -60,8 +61,10 @@ export async function renderAnimals({ screen, state, go }) {
     $("[data-next]", nav).disabled = index >= items.length - 1;
     const help = $("[data-help]", nav);
     const closed = p.category === "charity" && !p.fundraising_open;
-    help.disabled = closed;
-    help.innerHTML = closed ? "Сбор закрыт" : `${icons.heart} Помочь`;
+    if (help) {
+      help.disabled = closed;
+      help.innerHTML = closed ? "Сбор закрыт" : `${icons.heart} Помочь`;
+    }
     count.textContent = `${index + 1} из ${items.length}. Листайте влево и вправо`;
     const meta = [p.species, p.age_text, p.city, p.distance_km != null ? `${Math.round(p.distance_km)} км` : ""].filter(Boolean).join(" · ");
     stage.replaceChildren(h(`<article class="pet ${dir > 0 ? "from-right" : dir < 0 ? "from-left" : ""}">
@@ -82,7 +85,7 @@ export async function renderAnimals({ screen, state, go }) {
           ${p.category === "charity" ? `<div class="seg"><button class="chip" data-fund="1" aria-pressed="${p.fundraising_open}">Сбор открыт</button><button class="chip" data-fund="0" aria-pressed="${!p.fundraising_open}">Сбор закрыт</button></div>` : ""}
           <button class="btn danger" data-remove>Снять с публикации</button></div>` : ""}
       </div></article>`));
-    $("[data-more]", stage).onclick = () => openPet(p.id, { adult, onChange: (np) => { items[index] = np; draw(); } });
+    $("[data-more]", stage).onclick = () => openPet(p.id, { adult, guest, onChange: (np) => { items[index] = np; draw(); } });
     const track = $(".track", stage);
     const pc = $(".pet-photo-count", stage);
     track.addEventListener("scroll", () => pc && (pc.textContent = `${Math.round(track.scrollLeft / track.clientWidth) + 1}/${p.photos.length}`), { passive: true });
@@ -112,7 +115,7 @@ export async function renderAnimals({ screen, state, go }) {
   };
   $("[data-prev]", nav).onclick = () => step(-1);
   $("[data-next]", nav).onclick = () => step(1);
-  $("[data-help]", nav).onclick = () => items[index] && helpSheet(items[index], adult);
+  $("[data-help]", nav)?.addEventListener("click", () => items[index] && helpSheet(items[index], adult));
   $$("[data-cat]", root).forEach((b) => (b.onclick = () => {
     category = b.dataset.cat;
     try { sessionStorage.setItem("animals-cat", category); } catch { /* не страшно */ }
@@ -128,7 +131,7 @@ export async function renderAnimals({ screen, state, go }) {
     x0 = null;
     // короткое касание карточки (не по кнопкам) открывает подробности
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && !e.target.closest("button, a") && items[index]) {
-      openPet(items[index].id, { adult, onChange: (np) => { items[index] = np; draw(); } });
+      openPet(items[index].id, { adult, guest, onChange: (np) => { items[index] = np; draw(); } });
       return;
     }
     if (onTrack) return; // по фото листаются фото
@@ -146,7 +149,7 @@ export async function renderAnimals({ screen, state, go }) {
 }
 
 /** Подробная карточка животного: все фото, описание, подробности, отклики и «Помочь». */
-export async function openPet(postId, { adult, onChange = () => {} }) {
+export async function openPet(postId, { adult, guest = false, onChange = () => {} }) {
   let p;
   try { p = await api.get(`/api/animals/${postId}`); } catch (ex) { return toast(ex.message, { error: true }); }
   const photos = p.photos.length ? p.photos : [null];
@@ -180,22 +183,22 @@ export async function openPet(postId, { adult, onChange = () => {} }) {
         ${p.category === "charity" ? `<div class="seg"><button class="chip" data-fund="1" aria-pressed="${p.fundraising_open}">Сбор открыт</button><button class="chip" data-fund="0" aria-pressed="${!p.fundraising_open}">Сбор закрыт</button></div>` : ""}
       </div>` : ""}
     </div>
-    <div class="profile-actions">
+    ${guest ? "" : `<div class="profile-actions">
       <button class="btn block" data-help ${closed ? "disabled" : ""}>${closed ? "Сбор закрыт, спасибо!" : `${icons.heart} Помочь`}</button>
-    </div>
+    </div>`}
   </section>`);
   const close = () => { el.remove(); document.removeEventListener("keydown", onKey); };
   const onKey = (e) => e.key === "Escape" && close();
   $(".close", el).onclick = close;
   document.addEventListener("keydown", onKey);
-  $("[data-help]", el).onclick = () => helpSheet(p, adult);
+  $("[data-help]", el)?.addEventListener("click", () => helpSheet(p, adult));
   $$("[data-fund]", el).forEach((b) => (b.onclick = async () => {
     try {
       const np = await api.patch(`/api/animals/${p.id}`, { fundraising_open: b.dataset.fund === "1" });
       toast(np.fundraising_open ? "Сбор открыт" : "Сбор закрыт");
       onChange(np);
       close();
-      openPet(p.id, { adult, onChange });
+      openPet(p.id, { adult, guest, onChange });
     } catch (ex) { toast(ex.message, { error: true }); }
   }));
   const track = $(".track", el);

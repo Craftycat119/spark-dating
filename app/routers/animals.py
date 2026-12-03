@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import push, storage, telegram_bot, telegram_notify
 from ..config import settings
 from ..database import get_db
-from ..deps import current_user
+from ..deps import current_user, pet_viewer
 from ..geo import haversine_km
 from ..models import AnimalPost, HelpRequest, User
 from ..ratelimit import hit
@@ -35,7 +35,7 @@ def contact_url(p: AnimalPost) -> str | None:
     return telegram_notify.normalize_contact(p.contact or settings.telegram_pets_contact or "")
 
 
-def post_out(p: AnimalPost, me: User) -> dict:
+def post_out(p: AnimalPost, me) -> dict:
     distance = None
     if me.lat is not None and p.lat is not None:
         distance = round(haversine_km(me.lat, me.lon, p.lat, p.lon), 1)
@@ -47,12 +47,12 @@ def post_out(p: AnimalPost, me: User) -> dict:
         "age_text": p.age_text,
         "city": p.city,
         "description": p.description,
-        "contact_url": contact_url(p),
+        "contact_url": None if getattr(me, "is_guest", False) else contact_url(p),  # гость только смотрит
         "fundraising_open": p.fundraising_open if p.category == "charity" else None,
         "fundraising_goal": p.fundraising_goal if p.category == "charity" else "",
         "photos": [media_url(x) for x in p.photos],
         "distance_km": distance,
-        "author": {"id": p.author.id, "name": p.author.name},
+        "author": {"id": None if getattr(me, "is_guest", False) else p.author.id, "name": p.author.name},
         "can_manage": me.is_admin,  # управлять объявлениями может только администрация
         **({"contact": p.contact} if me.is_admin else {}),  # исходный контакт — для формы редактирования
         "created_at": p.created_at.isoformat() + "Z",
@@ -60,7 +60,7 @@ def post_out(p: AnimalPost, me: User) -> dict:
 
 
 @router.get("")
-def list_posts(category: str = "", offset: int = 0, limit: int = 20, me: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_posts(category: str = "", offset: int = 0, limit: int = 20, me=Depends(pet_viewer), db: Session = Depends(get_db)):
     q = select(AnimalPost).where(AnimalPost.active.is_(True))
     if category in CATEGORIES:
         q = q.where(AnimalPost.category == category)
@@ -75,7 +75,7 @@ def _require_adult(me: User) -> None:
 
 
 @router.get("/{post_id}")
-def get_post(post_id: int, me: User = Depends(current_user), db: Session = Depends(get_db)):
+def get_post(post_id: int, me=Depends(pet_viewer), db: Session = Depends(get_db)):
     """Подробная карточка: всё из ленты плюс число откликов."""
     post = db.get(AnimalPost, post_id)
     if not post or (not post.active and not me.is_admin):

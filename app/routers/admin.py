@@ -1034,6 +1034,71 @@ def feed_ad_active(ad_id: int, data: FeedAdActive, _: User = Depends(admin_user)
     return _feed_ad_out(ad)
 
 
+# ---------- Гостевой доступ: ссылка без регистрации, только просмотр ленты «Питомцы» ----------
+
+def _guest_out(g) -> dict:
+    base = settings.base_url.rstrip("/")
+    expired = bool(g.expires_at and g.expires_at < utcnow())
+    return {"id": g.id, "name": g.name, "link": f"{base}/g/{g.token}", "revoked": g.revoked, "expired": expired,
+            "active": not g.revoked and not expired, "visits": g.visits or 0,
+            "expires_at": _iso(g.expires_at), "last_seen_at": _iso(g.last_seen_at), "created_at": _iso(g.created_at)}
+
+
+class GuestIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    days: int | None = Field(None, ge=1, le=3650)  # пусто — бессрочно, пока не отзовёте
+
+
+@router.get("/guests")
+def guests_list(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    from ..models import GuestPass
+
+    return [_guest_out(g) for g in db.scalars(select(GuestPass).order_by(GuestPass.id.desc()))]
+
+
+@router.post("/guests")
+def guest_create(data: GuestIn, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    import secrets
+
+    from ..models import GuestPass
+
+    if not data.name.strip():
+        raise HTTPException(422, "Напишите, для кого ссылка")
+    g = GuestPass(name=data.name.strip(), token=secrets.token_urlsafe(24),
+                  expires_at=utcnow() + timedelta(days=data.days) if data.days else None)
+    db.add(g)
+    db.commit()
+    return _guest_out(g)
+
+
+class GuestActive(BaseModel):
+    active: bool
+
+
+@router.post("/guests/{gid}/active")
+def guest_active(gid: int, data: GuestActive, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Закрыть доступ (ссылка перестаёт работать сразу, даже у того, кто уже открыл) или вернуть его."""
+    from ..models import GuestPass
+
+    g = db.get(GuestPass, gid)
+    if not g:
+        raise HTTPException(404, "Доступ не найден")
+    g.revoked = not data.active
+    db.commit()
+    return _guest_out(g)
+
+
+@router.delete("/guests/{gid}")
+def guest_delete(gid: int, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    from ..models import GuestPass
+
+    g = db.get(GuestPass, gid)
+    if g:
+        db.delete(g)
+        db.commit()
+    return {"status": "ok"}
+
+
 class FeedAdText(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     text: str = Field("", max_length=600)
