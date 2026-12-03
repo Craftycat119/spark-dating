@@ -138,7 +138,7 @@ def get_feed(limit: int = 10, user: User = Depends(current_user), db: Session = 
     return {"total": len(scored), "skipped": skipped, "cards": cards, "ads": _feed_ads(db, user), "ad_every": AD_EVERY}
 
 
-AD_EVERY = 5  # рекламная карточка после каждых 5 анкет (пока людей мало)
+AD_EVERY = 10  # рекламная карточка после каждых 10 анкет
 
 
 def _ad_out(a) -> dict:

@@ -670,7 +670,7 @@ def test_feed_ads_only_for_adults_with_stats():
     assert r.status_code == 200
     ad = r.json()
     feed = adult.get("/api/feed").json()
-    assert feed["ad_every"] == 5 and [a["title"] for a in feed["ads"]] == ["Кофейня «Зерно»"]
+    assert feed["ad_every"] == 10 and [a["title"] for a in feed["ads"]] == ["Кофейня «Зерно»"]
     assert feed["ads"][0]["details"].startswith("Адрес")
     assert feed["ads"][0]["image_url"] and adult.get(feed["ads"][0]["image_url"]).status_code == 200
     assert teen.get("/api/feed").json()["ads"] == []  # подросткам — никогда

@@ -1553,14 +1553,14 @@ async function renderFeed() {
 
   let skipped = 0, restarting = false;
   // реклама в ленте знакомств (сервер присылает её только взрослым): одна карточка после каждых adEvery анкет
-  let ads = [], adEvery = 5, sinceAd = 0, adShown = null;
+  let ads = [], adEvery = 10, sinceAd = 0, adShown = null;
   const adViewed = new Set();
   async function load() {
     if (loading) return;
     loading = true;
     try {
       const res = await api.get("/api/feed?limit=10");
-      if (Array.isArray(res.ads)) { ads = res.ads; adEvery = res.ad_every || 5; }
+      if (Array.isArray(res.ads)) { ads = res.ads; adEvery = res.ad_every || 10; }
       total = seen + res.total;
       skipped = res.skipped || 0;
       const known = new Set(cards.map((c) => c.id));
