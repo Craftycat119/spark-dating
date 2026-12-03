@@ -687,6 +687,13 @@ def test_feed_ads_only_for_adults_with_stats():
     assert adult.get("/api/feed").json()["ads"][0]["link"] == "https://t.me/cofi_channel"
     assert boss.post(f"/api/admin/feed-ads/{ad['id']}/link", json={"link": "javascript:alert(1)"}).status_code == 422
     assert adult.post(f"/api/admin/feed-ads/{ad['id']}/link", json={"link": "https://evil.example"}).status_code in (401, 403)
+    # текст, маркировку и сроки можно поменять — статистика остаётся
+    r = boss.post(f"/api/admin/feed-ads/{ad['id']}/text", json={"title": "Зерно: скидка 30%", "text": "Только неделю",
+                                                                  "details": "Новый адрес", "advertiser": "ООО Зерно, erid: xyz"}).json()
+    assert (r["title"], r["text"], r["details"], r["views"]) == ("Зерно: скидка 30%", "Только неделю", "Новый адрес", 2)
+    assert adult.get("/api/feed").json()["ads"][0]["title"] == "Зерно: скидка 30%"
+    assert boss.post(f"/api/admin/feed-ads/{ad['id']}/text", json={"title": "  "}).status_code == 422
+    assert adult.post(f"/api/admin/feed-ads/{ad['id']}/text", json={"title": "x"}).status_code in (401, 403)
     # картинку можно заменить и убрать
     old = adult.get("/api/feed").json()["ads"][0]["image_url"]
     new = boss.post(f"/api/admin/feed-ads/{ad['id']}/image", files={"image": ("b.jpg", jpeg_bytes(), "image/jpeg")}).json()["image_url"]

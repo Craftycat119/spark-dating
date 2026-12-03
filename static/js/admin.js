@@ -1091,6 +1091,20 @@ async function loadFeedAds() {
           <div><b>${a.clicks}</b><span>Переходов</span></div>
           <div><b>${a.views ? ((100 * a.clicks) / a.views).toFixed(1) : "0"}%</b><span>CTR</span></div>
         </div>
+        <details class="ad-edit" style="margin:8px 0"><summary class="btn quiet" style="display:inline-flex;cursor:pointer;list-style:none">Изменить текст</summary>
+          <form class="stack" style="margin-top:10px" data-text-form>
+            <label class="field"><span>Заголовок</span><input class="input" name="title" maxlength="120" required value="${esc(a.title)}"></label>
+            <label class="field"><span>Короткий текст (на карточке в ленте)</span><textarea class="input" name="text" rows="3" maxlength="600">${esc(a.text || "")}</textarea></label>
+            <label class="field"><span>Подробный текст (по нажатию на рекламу)</span><textarea class="input" name="details" rows="7" maxlength="4000">${esc(a.details || "")}</textarea></label>
+            <label class="field"><span>Рекламодатель и erid</span><input class="input" name="advertiser" maxlength="300" value="${esc(a.advertiser || "")}"></label>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <label class="field" style="flex:1"><span>Показывать с</span><input class="input" type="date" name="starts" value="${esc((a.starts_at || "").slice(0, 10))}"></label>
+              <label class="field" style="flex:1"><span>по (не включая)</span><input class="input" type="date" name="ends" value="${esc((a.ends_at || "").slice(0, 10))}"></label>
+            </div>
+            <div class="row" style="gap:8px"><button class="btn">Сохранить текст</button></div>
+            <p class="muted small">Изменения сразу увидят все в ленте. Статистика показов и переходов сохранится.</p>
+          </form>
+        </details>
         <form class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0" data-link-form>
           <input class="input" name="link" maxlength="500" placeholder="Ссылка: https://t.me/…" value="${esc(a.link || "")}" style="flex:2;min-width:200px">
           <input class="input" name="button" maxlength="40" placeholder="Текст кнопки" value="${esc(a.button === "Подробнее" ? "Перейти" : a.button || "Перейти")}" style="flex:1;min-width:120px">
@@ -1119,6 +1133,13 @@ async function loadFeedAds() {
       fd.append("remove", "true");
       try { await api.post(`/api/admin/feed-ads/${a.id}/image`, fd); toast("Картинка убрана"); loadFeedAds(); } catch (ex) { toast(ex.message, { error: true }); }
     });
+    $("[data-text-form]", el).onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const body = {};
+      for (const k of ["title", "text", "details", "advertiser", "starts", "ends"]) body[k] = f[k].value;
+      try { await api.post(`/api/admin/feed-ads/${a.id}/text`, body); toast("Текст рекламы обновлён"); loadFeedAds(); } catch (ex) { toast(ex.message, { error: true }); }
+    };
     $("[data-link-form]", el).onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target;

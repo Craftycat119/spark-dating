@@ -1034,6 +1034,32 @@ def feed_ad_active(ad_id: int, data: FeedAdActive, _: User = Depends(admin_user)
     return _feed_ad_out(ad)
 
 
+class FeedAdText(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    text: str = Field("", max_length=600)
+    details: str = Field("", max_length=4000)
+    advertiser: str = Field("", max_length=300)
+    starts: str = ""
+    ends: str = ""
+
+
+@router.post("/feed-ads/{ad_id}/text")
+def feed_ad_text(ad_id: int, data: FeedAdText, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Поменять заголовок, тексты, маркировку и сроки у уже созданной рекламы — статистика сохраняется."""
+    from ..models import FeedAd
+
+    ad = db.get(FeedAd, ad_id)
+    if not ad:
+        raise HTTPException(404, "Реклама не найдена")
+    if not data.title.strip():
+        raise HTTPException(422, "Нужен заголовок")
+    ad.title, ad.text, ad.details = data.title.strip(), data.text.strip(), data.details.strip()
+    ad.advertiser = data.advertiser.strip()
+    ad.starts_at, ad.ends_at = _date(data.starts), _date(data.ends)
+    db.commit()
+    return _feed_ad_out(ad)
+
+
 class FeedAdLink(BaseModel):
     link: str = Field("", max_length=500)
     button: str = Field("Перейти", max_length=40)
