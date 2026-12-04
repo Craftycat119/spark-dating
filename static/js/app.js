@@ -1390,7 +1390,12 @@ async function getPosition() {
   const tg = await tgLocation(true);
   if (tg) return tg;
   if (tg === null && tgApp()?.LocationManager?.isAccessRequested) {
-    throw new Error("Доступ к геопозиции для COFI выключен. Включите: ⋯ → «Настройки бота» → Геопозиция, или в настройках Telegram.");
+    // Telegram запомнил отказ и больше не спрашивает. Пробуем геопозицию самой страницы (на части Android работает),
+    // иначе — понятная ошибка с кнопкой, которая сразу открывает настройку Telegram
+    try { return await browserPosition(); } catch { /* ниже */ }
+    const ex = new Error("Геопозиция для COFI выключена в Telegram. Нажмите «Открыть настройки Telegram», включите «Геопозиция» и вернитесь. Или укажите город вручную.");
+    ex.tgDenied = true;
+    throw ex;
   }
   return browserPosition();
 }
@@ -1414,20 +1419,64 @@ function stepLocation() {
       <h1>Люди рядом</h1>
       <p class="muted">Мы показываем тех, кто недалеко от вас. Другие видят только расстояние в километрах, точный адрес никто не узнает.</p>
       <p class="error-text" hidden></p>
-      <button class="btn block">${icons.pin} Разрешить геопозицию</button>
+      <button class="btn block" data-geo>${icons.pin} Разрешить геопозицию</button>
+      <button class="btn ghost block" data-tg-settings hidden>Открыть настройки Telegram</button>
+      <button class="btn ghost block" data-manual hidden>Указать город вручную</button>
+      <div class="city-pick" hidden>
+        <input class="input" type="search" placeholder="Начните вводить город" autocomplete="off" enterkeyhint="search">
+        <div class="city-list" role="listbox"></div>
+      </div>
     </div>`, { nav: false });
   bindBack(root, STEP_BACK.location);
-  const btn = $(".btn.block", root);
+  const btn = $("[data-geo]", root);
+  const err = $(".error-text", root);
+  const tgBtn = $("[data-tg-settings]", root);
+  const manualBtn = $("[data-manual]", root);
+  const pick = $(".city-pick", root);
   btn.onclick = async () => {
     btn.disabled = true;
     try {
       await api.post("/api/profile/location", await getPosition());
       nextStep();
     } catch (ex) {
-      const err = $(".error-text", root);
       err.textContent = ex.message;
       err.hidden = false;
+      tgBtn.hidden = !ex.tgDenied || !tgApp()?.LocationManager?.openSettings;
+      manualBtn.hidden = !pick.hidden;
+      btn.innerHTML = `${icons.pin} Попробовать ещё раз`;
     } finally { btn.disabled = false; }
+  };
+  // открывает в Telegram экран «Настройки бота», где включается геопозиция (можно только по нажатию)
+  tgBtn.onclick = () => {
+    try { tgApp().LocationManager.openSettings(); } catch { toast("Откройте ⋯ → «Настройки бота» → Геопозиция", { timeout: 6000 }); }
+  };
+  manualBtn.onclick = () => {
+    manualBtn.hidden = true;
+    pick.hidden = false;
+    $("input", pick).focus();
+  };
+  const list = $(".city-list", pick);
+  let timer;
+  $("input", pick).oninput = (e) => {
+    clearTimeout(timer);
+    const q = e.target.value.trim();
+    if (q.length < 2) { list.innerHTML = ""; return; }
+    timer = setTimeout(async () => {
+      try {
+        const rows = await api.get(`/api/profile/cities?q=${encodeURIComponent(q)}`);
+        list.innerHTML = rows.length
+          ? rows.map((c, i) => `<button type="button" class="city-opt" data-i="${i}">${icons.pin}<span>${esc(cityLabel(c.name))}</span><small>${esc(c.country)}</small></button>`).join("")
+          : `<p class="muted small">Ничего не нашли. Попробуйте написать иначе</p>`;
+        $$(".city-opt", list).forEach((b) => (b.onclick = async () => {
+          const c = rows[Number(b.dataset.i)];
+          try {
+            await api.post("/api/profile/location", { lat: c.lat, lon: c.lon });
+            toast(`Город: ${cityLabel(c.name)}`);
+            nextStep();
+          } catch (ex2) { toast(ex2.message, { error: true }); }
+        }));
+      } catch { /* сеть: попробуем на следующей букве */ }
+    }, 250);
   };
 }
 

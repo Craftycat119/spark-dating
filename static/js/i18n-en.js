@@ -18,6 +18,12 @@ export const EN = {
   // ---- добавлено: опрос, ошибки, подсказки ----
   "Кофик": "Kofik",
   "Гостевой просмотр объявлений о питомцах": "Guest view of pet listings",
+  "Геопозиция для COFI выключена в Telegram. Нажмите «Открыть настройки Telegram», включите «Геопозиция» и вернитесь. Или укажите город вручную.": "Location for COFI is turned off in Telegram. Tap “Open Telegram settings”, turn on “Location” and come back. Or choose your city manually.",
+  "Открыть настройки Telegram": "Open Telegram settings",
+  "Указать город вручную": "Choose city manually",
+  "Начните вводить город": "Start typing your city",
+  "Ничего не нашли. Попробуйте написать иначе": "Nothing found. Try another spelling",
+  "Откройте ⋯ → «Настройки бота» → Геопозиция": "Open ⋯ → “Bot settings” → Location",
   "Держите лицо в овале и делайте, что написано сверху на экране камеры. Это защищает от чужих фото.": "Keep your face in the oval and follow the prompt at the top of the camera screen. This protects against fake photos.",
   "Смотрите прямо": "Look straight",
   "Поверните влево": "Turn left",

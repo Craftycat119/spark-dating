@@ -52,3 +52,37 @@ def city_name(lat: float | None, lon: float | None) -> str | None:
     if close:
         return max(close, key=lambda x: x[1])[2]
     return min(near)[2]
+
+
+@lru_cache(maxsize=1)
+def _all() -> list[tuple[str, str, float, float, int]]:
+    try:
+        rows = json.load(gzip.open(DATA, "rt", encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return sorted(((n, cc, lat, lon, pop) for n, cc, lat, lon, pop in rows), key=lambda r: -r[4])
+
+
+_TR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+               ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "f",
+                "kh", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya"], strict=True))
+
+
+def _latin(name: str) -> str:
+    return "".join(_TR.get(ch, ch) for ch in name)
+
+
+def search(q: str, limit: int = 8) -> list[dict]:
+    """Города по началу названия (по-русски или латиницей: «kiev», «moskva»), крупные первыми.
+    Для ручного выбора, если геопозиция недоступна."""
+    q = q.strip().lower().replace("ё", "е")
+    if len(q) < 2:
+        return []
+    out = []
+    for name, cc, lat, lon, _pop in _all():
+        low = name.lower().replace("ё", "е")
+        if low.startswith(q) or _latin(low).startswith(q):
+            out.append({"name": name, "country": cc, "lat": lat, "lon": lon})
+            if len(out) >= limit:
+                break
+    return out

@@ -424,6 +424,14 @@ def verify_face(data: FramesIn, user: User = Depends(current_user), db: Session 
     return {"ok": result.ok, "score": round(result.score, 3), "reason": result.reason, "profile": own_profile(user)}
 
 
+@router.get("/cities")
+def find_city(q: str = "", user: User = Depends(current_user)):
+    """Поиск города для ручного выбора (если геопозиция в Telegram или браузере запрещена)."""
+    from ..cities import search
+
+    return search(q[:64])
+
+
 @router.post("/location")
 def update_location(data: LocationIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if user.is_demo:
