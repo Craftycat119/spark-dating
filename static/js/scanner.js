@@ -5,7 +5,7 @@ import { h } from "./ui.js";
 
 const STEPS = [
   { pose: "center", text: "Смотрите прямо в камеру", arrow: "" },
-  { pose: "left", text: "Медленно поверните голову влево", arrow: "left" },
+  { pose: "left", text: "Поверните голову влево", arrow: "left" },
   { pose: "right", text: "Теперь поверните вправо", arrow: "right" },
 ];
 const STEP_MS = 2600;
@@ -56,7 +56,7 @@ export async function runScanner(root, { consent = false } = {}) {
       <video playsinline muted autoplay></video><canvas class="live"></canvas>
       <div class="mask"></div><div class="oval"></div>
       <div class="arrow"></div><div class="countdown"></div>
-      <div class="instruction">Разрешите доступ к камере</div>
+      <div class="scan-tip" aria-live="assertive"><span class="scan-step" hidden></span><span class="instruction">Разрешите доступ к камере</span></div>
       <button type="button" class="btn cam-start" hidden>Включить камеру</button>
     </div>
     <p class="muted small">Мы сравним лицо на камере с лицом на фото. Кадры со сканера не видны другим пользователям.</p>
@@ -67,6 +67,10 @@ export async function runScanner(root, { consent = false } = {}) {
   const instruction = el.querySelector(".instruction");
   const arrow = el.querySelector(".arrow");
   const countdown = el.querySelector(".countdown");
+  const tip = el.querySelector(".scan-tip");
+  const stepBadge = el.querySelector(".scan-step");
+  // подсказка «вспыхивает» при каждой смене шага, чтобы её точно заметили
+  const flash = () => { tip.classList.remove("flash"); void tip.offsetWidth; tip.classList.add("flash"); };
 
   let stream;
   try {
@@ -124,8 +128,13 @@ export async function runScanner(root, { consent = false } = {}) {
 
   const frames = {};
   try {
-    for (const step of STEPS) {
+    for (const [i, step] of STEPS.entries()) {
       instruction.textContent = step.text;
+      stepBadge.hidden = false;
+      stepBadge.textContent = `${i + 1}/${STEPS.length}`;
+      tip.classList.toggle("turn", !!step.arrow);
+      flash();
+      navigator.vibrate?.(30);
       arrow.className = `arrow ${step.arrow}`;
       arrow.textContent = step.arrow === "left" ? "←" : step.arrow === "right" ? "→" : "";
       oval.className = "oval active";
@@ -144,6 +153,9 @@ export async function runScanner(root, { consent = false } = {}) {
   }
 
   arrow.textContent = "";
+  arrow.className = "arrow";
+  stepBadge.hidden = true;
+  tip.classList.remove("turn");
   instruction.textContent = "Сверяем лицо с фото…";
   oval.className = "oval active";
   try {

@@ -1273,7 +1273,8 @@ function stepScan() {
   const root = screen(`${stepsBar("scan")}
     <div class="stack">
       <h1>Проверка, что это вы</h1>
-      <p class="muted">Камера покажет овал. Держите лицо в нём и следуйте подсказкам: смотрите прямо, затем поверните голову влево и вправо. Это защищает от чужих фото.</p>
+      <p class="muted">Держите лицо в овале и делайте, что написано сверху на экране камеры. Это защищает от чужих фото.</p>
+      <ol class="scan-steps"><li><b>👀</b>Смотрите прямо</li><li><b>←</b>Поверните влево</li><li><b>→</b>Поверните вправо</li></ol>
       <div class="profile-hero"><img src="${esc(state.me.photo_url)}" alt="Ваше фото"><p class="small muted">Сверяем с этим фото</p></div>
       <div id="scan-area"></div>
       ${state.me.consent_bio ? `<p class="small muted">${icons.check} Вы уже дали <a href="#/legal/biometric" data-doc="biometric">согласие на обработку биометрических данных</a> при первой попытке, повторно отмечать не нужно. Отозвать: письмо на craftycat119@mail.ru</p>` : `<label class="check consent" data-bio><input type="checkbox" name="consent_bio"><span>Даю <a href="#/legal/biometric" data-doc="biometric">согласие на обработку биометрических персональных данных</a> (изображение лица) для проверки фото и ручной проверки при жалобах</span></label>`}
@@ -1285,6 +1286,16 @@ function stepScan() {
   bindBack(root, STEP_BACK.scan);
   const startBtn = $("#start", root);
   const err = $("#scan-error", root);
+  // лицо показалось сканеру взрослым, а анкета 14–17: ждём ручной проверки, перепроходить нельзя
+  const showPending = (text) => {
+    $(".scan-steps", root)?.remove();
+    $(".profile-hero", root).hidden = true;
+    $("[data-bio]", root)?.remove();
+    $("#scan-area", root).innerHTML = `<div class="age-pending"><b>${icons.shield} Анкета на проверке</b><p>${esc(text)}</p></div>`;
+    startBtn.remove();
+    err.hidden = true;
+  };
+  if (state.me.age_review_pending) showPending("Похоже, вам больше 18 лет. Лента 14–17 только для подростков, поэтому анкету вручную проверит администрация, обычно в течение суток. Если вам правда 14–17, ничего делать не нужно: после проверки анкета появится в ленте. Если дата рождения указана с ошибкой, напишите в поддержку.");
   startBtn.onclick = async () => {
     const bio = $("[name=consent_bio]", root);
     if (bio && !bio.checked) { err.textContent = "Для проверки нужно согласие на обработку биометрических данных"; err.hidden = false; return; }
@@ -1292,7 +1303,9 @@ function stepScan() {
     startBtn.hidden = true;
     err.hidden = true;
     $(".profile-hero", root).hidden = true;
+    $(".scan-steps", root).hidden = true;
     const res = await runScanner($("#scan-area", root), { consent: true });
+    if (res.pending) { await reloadMe(); return showPending(res.reason); }
     if (res.ok) {
       toast("Фото подтверждено");
       await reloadMe();

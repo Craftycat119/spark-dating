@@ -110,6 +110,10 @@ async def lifespan(_app: FastAPI):
                     "но для настоящего сайта поставьте DEV_MODE=0 и SECRET_KEY", settings.base_url)
     if face_verify.is_dev_mode():
         log.warning("FACE_MODE=dev — проверка лица ОТКЛЮЧЕНА. Не используйте в продакшене.")
+    else:  # модель возраста (24 МБ) качаем заранее фоном, чтобы первая проверка подростка не ждала скачивания
+        import threading as _th
+
+        _th.Thread(target=face_verify.preload_age_model, name="age-model", daemon=True).start()
     set_loop(asyncio.get_running_loop())
     telegram_bot.start()
     try:  # видео, обработка которых прервалась перезапуском, — доделать фоном

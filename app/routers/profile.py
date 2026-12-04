@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from .. import face_verify, feed_index, storage, telegram_bot
+from .. import face_verify, feed_index, push, storage, telegram_bot
 from ..cities import city_name
 from ..config import settings
 from ..database import get_db
@@ -359,10 +359,28 @@ def delete_photo(photo_id: int, user: User = Depends(current_user), db: Session 
     return own_profile(user)
 
 
+AGE_PENDING = ("Похоже, вам больше 18 лет. Лента 14–17 только для подростков, поэтому анкету вручную проверит администрация, "
+               "обычно в течение суток. Если вам правда 14–17, ничего делать не нужно: после проверки анкета появится в ленте. "
+               "Если дата рождения указана с ошибкой, напишите в поддержку.")
+
+
+def _save_selfie(user: User, center: str | None) -> None:
+    if not center:
+        return
+    try:
+        raw = base64.b64decode(center.split(",", 1)[-1])
+        storage.delete_file(user.selfie_path)
+        user.selfie_path = storage.save_image(raw, "selfies", max_side=800)
+    except Exception:  # noqa: BLE001 — кадр для админки не критичен
+        log.warning("Не удалось сохранить кадр сканера")
+
+
 @router.post("/verify-face")
 def verify_face(data: FramesIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not user.photo_path:
         raise HTTPException(400, "Сначала загрузите фото")
+    if user.age_review == "pending":  # уже ждёт администрацию: перепроходить сканер (при другом свете) бесполезно
+        return {"ok": False, "pending": True, "score": 0, "reason": AGE_PENDING, "profile": own_profile(user)}
     if data.consent and not user.consent_bio_at:
         user.consent_bio_at = utcnow()
     if not user.consent_bio_at:
@@ -381,15 +399,23 @@ def verify_face(data: FramesIn, user: User = Depends(current_user), db: Session 
             return {"ok": False, "score": 0, "reason": str(exc)}
         result = face_verify.verify_frames(face_verify.get_engine(), photo, frames)
 
+    # Подростковая лента: лицо явно взрослого человека (35+) — не пускаем, пока администрация не посмотрит
+    if result.ok and user.age_group == "teen" and user.age_review != "cleared":
+        est = face_verify.age_check(data.frames)
+        if est is not None:
+            user.face_age, user.face_older = round(est.years, 1), round(est.older, 3)
+            if est.older >= settings.teen_face_older_limit:
+                _save_selfie(user, data.frames.get("center"))
+                user.age_review = "pending"
+                user.photo_verified, user.photo_verified_at = False, None
+                db.commit()
+                feed_index.invalidate()
+                log.warning("Анкета #%s (14–17) похожа на взрослого: %.0f%% за 35+, отправлена на ручную проверку", user.id, est.older * 100)
+                push.notify_age_review(db, user)
+                return {"ok": False, "pending": True, "score": round(result.score, 3), "reason": AGE_PENDING, "profile": own_profile(user)}
+
     if result.ok:
-        center = data.frames.get("center")
-        if center:
-            try:
-                raw = base64.b64decode(center.split(",", 1)[-1])
-                storage.delete_file(user.selfie_path)
-                user.selfie_path = storage.save_image(raw, "selfies", max_side=800)
-            except Exception:  # noqa: BLE001 — кадр для админки не критичен
-                log.warning("Не удалось сохранить кадр сканера")
+        _save_selfie(user, data.frames.get("center"))
         user.photo_verified = True
         user.photo_verified_at = utcnow()
         user.face_score = result.score

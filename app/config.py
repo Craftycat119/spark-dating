@@ -135,6 +135,8 @@ class Settings:
     # Проверка лица: "opencv" — настоящая сверка, "dev" — всегда успешно (только для разработки)
     face_mode: str = os.environ.get("FACE_MODE", "opencv")
     face_models_dir: Path = Path(os.environ.get("FACE_MODELS_DIR", BASE_DIR / "models"))
+    # подростковая анкета, у которой лицо с вероятностью выше порога выглядит на 35+, уходит на ручную проверку
+    teen_face_older_limit: float = float(os.environ.get("TEEN_FACE_OLDER_LIMIT", "0.5"))
     face_match_threshold: float = float(os.environ.get("FACE_MATCH_THRESHOLD", "0.363"))
     face_yaw_threshold: float = float(os.environ.get("FACE_YAW_THRESHOLD", "0.12"))
 

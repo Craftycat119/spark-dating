@@ -418,3 +418,18 @@ def notify_admins_photo(db, thread, path: str) -> None:
     caption = f"{title} #{thread.id} от {_who(thread)}\n\n📎 Скриншот"
     for chat in chats:
         _in_background(_send_photo, chat, path, caption, [admin_button(f"support/{thread.id}")])
+
+
+def notify_age_review(db, user) -> None:
+    """Подростковая анкета похожа на взрослого — администрации на ручную проверку."""
+    if not enabled():
+        return
+    chats = admin_chats(db)
+    if not chats:
+        log.info("Анкета #%s ждёт проверки возраста, но Telegram администрации не подключён", user.id)
+        return
+    est = f", по лицу примерно {user.face_age:.0f} лет" if user.face_age else ""
+    text = (f"🔞 Проверка возраста: {user.name or 'без имени'} (#{user.id}), по дате рождения {user.years} лет{est}.\n"
+            "Лицо похоже на взрослого. Анкета не попадёт в ленту 14–17, пока вы её не проверите.")
+    for chat in chats:
+        _in_background(_send, chat, text, [admin_button(f"users/{user.id}")])

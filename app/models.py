@@ -80,6 +80,11 @@ class User(Base):
     photo_verified_at: Mapped[datetime | None] = mapped_column(DateTime)
     face_score: Mapped[float | None] = mapped_column(Float)
     selfie_path: Mapped[str | None] = mapped_column(String(255))  # кадр со сканера, видит только админ
+    # Проверка возраста по лицу для подростковой ленты: "" — не нужна/не было, pending — похож на взрослого, ждёт админа,
+    # cleared — админ посмотрел и подтвердил, rejected — взрослый, заблокирован
+    age_review: Mapped[str] = mapped_column(String(16), default="")
+    face_age: Mapped[float | None] = mapped_column(Float)  # примерный возраст по лицу (для админки)
+    face_older: Mapped[float | None] = mapped_column(Float)  # вероятность «35+» по лицу
 
     # Геопозиция
     lat: Mapped[float | None] = mapped_column(Float)

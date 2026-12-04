@@ -43,6 +43,9 @@ def user_row(u: User) -> dict:
         "age_group": u.age_group,
         "city": u.city,
         "age_verified": u.age_verified,
+        "age_review": u.age_review or "",
+        "face_age": u.face_age,
+        "face_older": u.face_older,
         "email": u.email,
         "email_verified": u.email_verified,
         "telegram_id": u.telegram_id,
@@ -242,6 +245,8 @@ def _age_cond(age: str):
         return (User.birth_date > _years_ago(18)) & (User.birth_date <= _years_ago(14))
     if age == "none":
         return User.birth_date.is_(None)
+    if age == "review":
+        return User.age_review == "pending"
     return None
 
 
@@ -257,7 +262,7 @@ def users(q: str = "", interest: str = "", kind: str = "people", step: str = "",
     counts = {k: db.scalar(select(func.count(User.id)).where(*conds)) or 0 for k, conds in kinds.items()}
     base = kinds.get(kind, kinds["people"])
     # взрослые и подростки — отдельно (считаем среди выбранного вида: обычно «Люди»)
-    ages = {k: db.scalar(select(func.count(User.id)).where(*base, _age_cond(k))) or 0 for k in ("adult", "teen", "none")}
+    ages = {k: db.scalar(select(func.count(User.id)).where(*base, _age_cond(k))) or 0 for k in ("adult", "teen", "none", "review")}
     query = select(User).where(*base)
     if (cond := _age_cond(age)) is not None:
         query = query.where(cond)
@@ -425,6 +430,29 @@ def verify_photo_manually(user_id: int, _: User = Depends(admin_user), db: Sessi
     if not u.photo_path:
         raise HTTPException(400, "Сначала нужно фото анкеты")
     u.photo_verified, u.photo_verified_at = True, utcnow()
+    if u.age_review == "pending":  # админ посмотрел кадры и подтвердил — значит, и возраст тоже
+        u.age_review = "cleared"
+    db.commit()
+    feed_index.invalidate()
+    return user_detail(user_id, _, db)
+
+
+class AgeReviewIn(BaseModel):
+    decision: str  # clear — это подросток, пускаем; reject — взрослый, блокируем
+
+
+@router.post("/users/{user_id}/age-review")
+def age_review(user_id: int, data: AgeReviewIn, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Ручная проверка возраста: лицо подростковой анкеты показалось сканеру взрослым."""
+    u = _get_user(db, user_id)
+    if data.decision == "clear":
+        u.age_review = "cleared"
+        if u.photo_path:
+            u.photo_verified, u.photo_verified_at = True, utcnow()
+    elif data.decision == "reject":
+        u.age_review, u.is_banned = "rejected", True
+    else:
+        raise HTTPException(400, "Неизвестное решение")
     db.commit()
     feed_index.invalidate()
     return user_detail(user_id, _, db)

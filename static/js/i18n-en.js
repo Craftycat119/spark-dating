@@ -18,6 +18,13 @@ export const EN = {
   // ---- добавлено: опрос, ошибки, подсказки ----
   "Кофик": "Kofik",
   "Гостевой просмотр объявлений о питомцах": "Guest view of pet listings",
+  "Держите лицо в овале и делайте, что написано сверху на экране камеры. Это защищает от чужих фото.": "Keep your face in the oval and follow the prompt at the top of the camera screen. This protects against fake photos.",
+  "Смотрите прямо": "Look straight",
+  "Поверните влево": "Turn left",
+  "Поверните вправо": "Turn right",
+  "Поверните голову влево": "Turn your head left",
+  "Анкета на проверке": "Profile under review",
+  "Похоже, вам больше 18 лет. Лента 14–17 только для подростков, поэтому анкету вручную проверит администрация, обычно в течение суток. Если вам правда 14–17, ничего делать не нужно: после проверки анкета появится в ленте. Если дата рождения указана с ошибкой, напишите в поддержку.": "It looks like you may be over 18. The 14–17 feed is for teenagers only, so our team will review your profile manually, usually within a day. If you really are 14–17, you don't need to do anything: your profile will appear in the feed after the review. If your date of birth is wrong, contact support.",
   "Влюблён": "In love",
   "Настроение": "Mood",
   "Вьетнам": "Vietnam",

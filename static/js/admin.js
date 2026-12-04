@@ -160,7 +160,8 @@ async function overview() {
 }
 
 // ---------- Анкеты ----------
-async function users() {
+async function users(arg) {
+  if (/^\d+$/.test(arg || "")) setTimeout(() => openUser(Number(arg)), 0); // ссылка из бота: #users/12
   view.innerHTML = `<h1>Анкеты</h1>
     <div class="user-kinds" role="tablist">
       <button data-kind="people">Люди <span></span></button>
@@ -173,6 +174,7 @@ async function users() {
       <button data-age="adult">Взрослые 18+ <span></span></button>
       <button data-age="teen">Подростки 14–17 <span></span></button>
       <button data-age="none">Без даты рождения <span></span></button>
+      <button data-age="review" class="review-tab">🔞 Проверка возраста <span></span></button>
     </div>
     <div class="toolbar">
       <input class="input" type="search" placeholder="Имя, почта, @telegram или ID" value="${esc(usersState.q)}">
@@ -261,7 +263,7 @@ async function loadUsers() {
       <td>${dt(u.created_at)}</td>
       <td>${esc(u.registration_ip || "—")}</td>
       <td>${tags(u.goals)}</td>
-      <td>${u.reg_step && u.reg_step !== "done" ? `<span class="tag warn">Остановился: ${esc(u.reg_step_label)}</span>` : u.reg_step === "done" ? '<span class="tag ok">Регистрация ✓</span>' : ""}${u.feed_problem && u.reg_step === "done" ? `<span class="tag warn">Не в ленте: ${esc(u.feed_problem)}</span>` : u.reg_step === "done" && !u.feed_problem ? '<span class="tag ok">В ленте</span>' : ""}${u.is_banned ? '<span class="tag warn">Заблокирован</span>' : ""}${u.photo_verified ? '<span class="tag ok">Фото ✓</span>' : '<span class="tag warn">Фото не проверено</span>'}${u.online ? '<span class="tag ok">В сети</span>' : ""}</td>
+      <td>${u.reg_step && u.reg_step !== "done" ? `<span class="tag warn">Остановился: ${esc(u.reg_step_label)}</span>` : u.reg_step === "done" ? '<span class="tag ok">Регистрация ✓</span>' : ""}${u.feed_problem && u.reg_step === "done" ? `<span class="tag warn">Не в ленте: ${esc(u.feed_problem)}</span>` : u.reg_step === "done" && !u.feed_problem ? '<span class="tag ok">В ленте</span>' : ""}${u.age_review === "pending" ? '<span class="tag warn">🔞 Проверить возраст</span>' : ""}${u.is_banned ? '<span class="tag warn">Заблокирован</span>' : ""}${u.photo_verified ? '<span class="tag ok">Фото ✓</span>' : '<span class="tag warn">Фото не проверено</span>'}${u.online ? '<span class="tag ok">В сети</span>' : ""}</td>
     </tr>`).join("")}</tbody></table>
     <div class="pager"><button data-p="-1" ${usersState.page <= 1 ? "disabled" : ""}>Назад</button>
       <span>Страница ${usersState.page} из ${pages} · всего ${res.total}</span>
@@ -314,6 +316,16 @@ async function openUser(id) {
       <button class="icon-btn tiny-x" data-gallery-del="${g.id}" aria-label="Удалить фото">${icons.x}</button></figure>`).join("")}
       ${u.gallery_items.length < 6 ? `<button class="add-photo" data-gallery-add>${icons.plus}<span>Фото в галерею</span></button>` : ""}</div>
     <input type="file" accept="image/*" hidden data-file-main><input type="file" accept="image/*" hidden data-file-gallery>
+    ${u.age_review === "pending" ? `<div class="age-review">
+      <b>🔞 Проверьте возраст</b>
+      <p>По дате рождения ${u.age} ${plural(u.age, "год", "года", "лет")}, а сканеру лицо показалось взрослым${u.face_age ? `: примерно ${Math.round(u.face_age)} лет` : ""}${u.face_older != null ? ` (вероятность 35+ — ${Math.round(u.face_older * 100)}%)` : ""}.
+        Пока вы не решите, анкета не видна в ленте 14–17. Сравните кадр со сканера и фото анкеты.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn" data-age-clear>Это подросток, пустить</button>
+        <button class="btn danger" data-age-reject>Взрослый, заблокировать</button>
+      </div>
+      <p class="muted small">Если человеку на самом деле 18+, но он честно ошибся датой, исправьте дату рождения ниже: он перейдёт во взрослую ленту.</p>
+    </div>` : u.age_review === "cleared" && u.age_group === "teen" ? `<p class="muted small">🔞 Возраст проверен администрацией вручную${u.face_age ? `, сканер оценивал примерно в ${Math.round(u.face_age)} лет` : ""}</p>` : ""}
     <div class="actions">
       <button class="btn" data-edit>Редактировать анкету</button>
       ${u.photo_url && !u.photo_verified ? `<button class="btn quiet" data-verify-photo>Подтвердить фото вручную</button>` : ""}
@@ -366,6 +378,11 @@ async function openUser(id) {
     input.click();
   };
   $("[data-edit]", drawer).onclick = () => editUser(u);
+  $("[data-age-clear]", drawer)?.addEventListener("click", () => run(() => api.post(`/api/admin/users/${id}/age-review`, { decision: "clear" }), "Возраст подтверждён, анкета видна в ленте 14–17"));
+  $("[data-age-reject]", drawer)?.addEventListener("click", async () => {
+    if (!(await confirmDialog("Заблокировать анкету как взрослого в ленте подростков?", "Заблокировать"))) return;
+    run(() => api.post(`/api/admin/users/${id}/age-review`, { decision: "reject" }), "Анкета заблокирована");
+  });
   $("[data-verify-photo]", drawer)?.addEventListener("click", () => run(() => api.post(`/api/admin/users/${id}/verify-photo`), "Фото подтверждено, анкета видна в ленте"));
   $("[data-photo-replace]", drawer).onclick = async () => {
     const keep = u.photo_verified && await confirmDialog("Оставить отметку «фото подтверждено»? Если нет, человеку придётся снова пройти сканер", "Оставить отметку");

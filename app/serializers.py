@@ -53,6 +53,7 @@ def own_profile(user: User) -> dict:
         "weight_kg": user.weight_kg,
         "zodiac": user.zodiac,
         "extras_done": user.extras_done,
+        "age_review_pending": user.age_review == "pending",
         "looking_for": user.looking_for,
         "interests": user.interests,
         "goals": user.goals,
