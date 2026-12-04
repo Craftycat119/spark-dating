@@ -1264,3 +1264,25 @@ html { overflow-x: hidden; max-width: 100%; }
 .age-pending { padding: 16px; border-radius: 16px; background: rgba(255, 91, 31, .1); border: 1px solid rgba(255, 91, 31, .45); }
 .age-pending b { display: block; font-size: 18px; margin-bottom: 6px; }
 .age-pending p { margin: 0; }
+
+/* «Взаимно» помещается в любой экран: сердце, заголовок и фото сжимаются по высоте (dvh — видимая высота,
+   в Telegram без его шапки), а если места всё равно мало — окно прокручивается, а не обрезается сверху и снизу */
+.overlay.match { align-items: flex-start; overflow-y: auto; overscroll-behavior: contain;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom)); }
+.overlay.match .match-modal { margin: auto 0; gap: clamp(8px, 2.2dvh, 20px); }
+.overlay.match .heart-stage { width: min(78vw, 300px, 30dvh); margin: calc(-1 * clamp(4px, 3dvh, 30px)) auto calc(-1 * clamp(2px, 2dvh, 18px)); }
+.overlay.match .match-title { font-size: clamp(40px, min(16vw, 9dvh), 76px); line-height: 1; }
+.overlay.match .pair img { height: clamp(84px, 16dvh, 132px); width: auto; aspect-ratio: 104 / 132; }
+.overlay.match p { margin: 0; }
+.overlay.match .chips { gap: 6px; }
+@media (max-height: 720px) {
+  .overlay.match .chip.static { padding: 6px 12px; font-size: 14px; }
+  .overlay.match .chips .chip:nth-child(n + 5) { display: none; } /* общих интересов показываем до 4 */
+  .overlay.match .btn { min-height: 48px; padding-block: 12px; }
+}
+@media (max-height: 660px) {
+  .overlay.match .heart-stage { width: min(70vw, 24dvh); }
+  .overlay.match .match-title { font-size: clamp(36px, 8dvh, 52px); }
+  .overlay.match .pair img { height: clamp(72px, 13dvh, 100px); }
+  .overlay.match .chips .chip:nth-child(n + 3) { display: none; }
+}
