@@ -10,6 +10,20 @@ const STEPS = [
 ];
 const STEP_MS = 2600;
 
+/** Голова-иконка: черты лица смещены в сторону поворота (turn: "", "left", "right"). */
+export function headIcon(turn = "") {
+  return `<svg class="head-ico" data-turn="${turn}" viewBox="0 0 48 48" aria-hidden="true">
+    <g class="ears"><ellipse cx="9.5" cy="27" rx="3" ry="4.2"/><ellipse cx="38.5" cy="27" rx="3" ry="4.2"/></g>
+    <ellipse class="skull" cx="24" cy="27" rx="14.5" ry="16"/>
+    <g class="feat">
+      <path class="hair" d="M9.6 24C9 13.5 15.5 7.5 24 7.5S39 13.5 38.4 24c-2.4-3.6-5.2-6-8.4-7.2-1.4 2.6-5.6 4.4-12 4.2-3.2 0-6.2 1.2-8.4 3z"/>
+      <ellipse class="blush" cx="16.5" cy="32" rx="2.8" ry="1.7"/><ellipse class="blush" cx="31.5" cy="32" rx="2.8" ry="1.7"/>
+      <circle class="eye" cx="18.5" cy="27" r="2.1"/><circle class="eye" cx="29.5" cy="27" r="2.1"/>
+      <path class="line" d="M19.5 35.2c2.8 2.2 6.2 2.2 9 0"/>
+    </g>
+  </svg>`;
+}
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Кадры с камеры идут: размер известен и время видео движется. */
@@ -56,7 +70,11 @@ export async function runScanner(root, { consent = false } = {}) {
       <video playsinline muted autoplay></video><canvas class="live"></canvas>
       <div class="mask"></div><div class="oval"></div>
       <div class="arrow"></div><div class="countdown"></div>
-      <div class="scan-tip" aria-live="assertive"><span class="scan-step" hidden></span><span class="instruction">Разрешите доступ к камере</span></div>
+      <div class="scan-tip" aria-live="assertive">
+        <span class="scan-head">${headIcon()}</span>
+        <span class="scan-copy"><span class="scan-step" hidden><span>Шаг</span> <b></b> / ${STEPS.length}</span><span class="instruction">Разрешите доступ к камере</span></span>
+        <span class="scan-bars" hidden>${STEPS.map(() => "<i></i>").join("")}</span>
+      </div>
       <button type="button" class="btn cam-start" hidden>Включить камеру</button>
     </div>
     <p class="muted small">Мы сравним лицо на камере с лицом на фото. Кадры со сканера не видны другим пользователям.</p>
@@ -69,6 +87,9 @@ export async function runScanner(root, { consent = false } = {}) {
   const countdown = el.querySelector(".countdown");
   const tip = el.querySelector(".scan-tip");
   const stepBadge = el.querySelector(".scan-step");
+  const head = el.querySelector(".scan-head .head-ico");
+  const bars = el.querySelector(".scan-bars");
+  bars.style.setProperty("--step-ms", `${STEP_MS}ms`);
   // подсказка «вспыхивает» при каждой смене шага, чтобы её точно заметили
   const flash = () => { tip.classList.remove("flash"); void tip.offsetWidth; tip.classList.add("flash"); };
 
@@ -130,13 +151,15 @@ export async function runScanner(root, { consent = false } = {}) {
   try {
     for (const [i, step] of STEPS.entries()) {
       instruction.textContent = step.text;
-      stepBadge.hidden = false;
-      stepBadge.textContent = `${i + 1}/${STEPS.length}`;
+      stepBadge.hidden = bars.hidden = false;
+      stepBadge.querySelector("b").textContent = i + 1;
+      [...bars.children].forEach((b, j) => { b.className = j < i ? "done" : j === i ? "now" : ""; });
+      head.dataset.turn = step.arrow;
       tip.classList.toggle("turn", !!step.arrow);
       flash();
       navigator.vibrate?.(30);
       arrow.className = `arrow ${step.arrow}`;
-      arrow.textContent = step.arrow === "left" ? "←" : step.arrow === "right" ? "→" : "";
+      arrow.innerHTML = step.arrow ? "<i></i><i></i><i></i>" : "";
       oval.className = "oval active";
       for (let t = 3; t > 0; t--) {
         countdown.textContent = t;
@@ -154,6 +177,8 @@ export async function runScanner(root, { consent = false } = {}) {
 
   arrow.textContent = "";
   arrow.className = "arrow";
+  head.dataset.turn = "";
+  [...bars.children].forEach((b) => { b.className = "done"; });
   stepBadge.hidden = true;
   tip.classList.remove("turn");
   instruction.textContent = "Сверяем лицо с фото…";

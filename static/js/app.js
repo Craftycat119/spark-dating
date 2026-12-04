@@ -3,7 +3,7 @@ import { initCalls, joinPendingCall, startCall } from "./call.js";
 import { icons } from "./icons.js";
 import { recordCircle, VoiceRecorder } from "./recorder.js";
 import { audioMode, audioSessionSupported } from "./media.js";
-import { runScanner } from "./scanner.js";
+import { headIcon, runScanner } from "./scanner.js";
 import { isKofik, KOFIK_PACKS, KOFIK_SIZE, kofikUrl, REACTIONS, reactionUrl } from "./stickers.js";
 import { mountThread } from "./threads.js";
 import { renderGuide } from "./guide.js";
@@ -1274,7 +1274,7 @@ function stepScan() {
     <div class="stack">
       <h1>Проверка, что это вы</h1>
       <p class="muted">Держите лицо в овале и делайте, что написано сверху на экране камеры. Это защищает от чужих фото.</p>
-      <ol class="scan-steps"><li><b>👀</b>Смотрите прямо</li><li><b>←</b>Поверните влево</li><li><b>→</b>Поверните вправо</li></ol>
+      <ol class="scan-steps"><li><span class="n">1</span>${headIcon()}Смотрите прямо</li><li><span class="n">2</span>${headIcon("left")}Поверните влево</li><li><span class="n">3</span>${headIcon("right")}Поверните вправо</li></ol>
       <div class="profile-hero"><img src="${esc(state.me.photo_url)}" alt="Ваше фото"><p class="small muted">Сверяем с этим фото</p></div>
       <div id="scan-area"></div>
       ${state.me.consent_bio ? `<p class="small muted">${icons.check} Вы уже дали <a href="#/legal/biometric" data-doc="biometric">согласие на обработку биометрических данных</a> при первой попытке, повторно отмечать не нужно. Отозвать: письмо на craftycat119@mail.ru</p>` : `<label class="check consent" data-bio><input type="checkbox" name="consent_bio"><span>Даю <a href="#/legal/biometric" data-doc="biometric">согласие на обработку биометрических персональных данных</a> (изображение лица) для проверки фото и ручной проверки при жалобах</span></label>`}

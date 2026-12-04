@@ -23,6 +23,7 @@ export const EN = {
   "Поверните влево": "Turn left",
   "Поверните вправо": "Turn right",
   "Поверните голову влево": "Turn your head left",
+  "Шаг": "Step",
   "Анкета на проверке": "Profile under review",
   "Похоже, вам больше 18 лет. Лента 14–17 только для подростков, поэтому анкету вручную проверит администрация, обычно в течение суток. Если вам правда 14–17, ничего делать не нужно: после проверки анкета появится в ленте. Если дата рождения указана с ошибкой, напишите в поддержку.": "It looks like you may be over 18. The 14–17 feed is for teenagers only, so our team will review your profile manually, usually within a day. If you really are 14–17, you don't need to do anything: your profile will appear in the feed after the review. If your date of birth is wrong, contact support.",
   "Влюблён": "In love",
