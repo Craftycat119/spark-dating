@@ -45,7 +45,7 @@ def test_extras_height_weight_zodiac():
     assert a.put("/api/profile", json={"zodiac": "dragon"}).status_code in (400, 422)
     b = make_user("e2@x.io")
     card = b.get(f"/api/users/{a.user_id}").json()
-    assert card["height_cm"] == 180 and card["zodiac_label"] == "Лев"
+    assert card["height_cm"] == 180 and card["zodiac_label"] == "Лев" and card["zodiac"] == "leo"
 
 
 def test_blacklist():

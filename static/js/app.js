@@ -1764,7 +1764,8 @@ async function renderFeed() {
 
 /** «Парень · Би · 182 см · 76 кг · Лев» — только то, что человек указал и разрешил показывать. */
 function aboutLine(p) {
-  const zodiac = p.zodiac ? `${ZODIAC_SIGNS[p.zodiac] || ""} ${esc(p.zodiac_label || "")}`.trim() : "";
+  const zLabel = p.zodiac_label || state.config.zodiac?.[p.zodiac] || "";
+  const zodiac = zLabel ? `${ZODIAC_SIGNS[p.zodiac] || ""} ${esc(zLabel)}`.trim() : "";
   return [p.gender_label, p.orientation_label].filter(Boolean).map(esc)
     .concat(p.height_cm ? [`${p.height_cm} см`] : [], p.weight_kg ? [`${p.weight_kg} кг`] : [], zodiac ? [zodiac] : [])
     .join(" · ");

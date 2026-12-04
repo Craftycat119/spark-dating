@@ -82,6 +82,7 @@ def identity(user: User) -> dict:
         "orientation_label": ORIENTATIONS.get(user.orientation) if user.show_orientation else None,
         "height_cm": user.height_cm,
         "weight_kg": user.weight_kg,
+        "zodiac": user.zodiac if user.zodiac in ZODIAC else None,
         "zodiac_label": ZODIAC.get(user.zodiac),
         "city": user.city if user.show_city is not False else None,
     }
