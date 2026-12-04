@@ -26,6 +26,35 @@ export function headIcon(turn = "") {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Где открыт COFI: Telegram на iPhone/Android/компьютере или обычный браузер — от этого зависит, где включать камеру. */
+function where() {
+  const tg = window.Telegram?.WebApp;
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (tg?.initData) return tg.platform === "ios" ? "tg-ios" : tg.platform === "android" || tg.platform === "android_x" ? "tg-android" : "tg-desktop";
+  return ios ? "ios" : /Android/.test(ua) ? "android" : "desktop";
+}
+
+/** Понятная причина, почему камера не включилась, и как это исправить именно на этом устройстве. */
+export function cameraError(e) {
+  const name = e?.name || "";
+  if (name === "NotFoundError" || name === "OverconstrainedError" || name === "DevicesNotFoundError") {
+    return { reason: "Камера не найдена. Откройте COFI на телефоне с фронтальной камерой.", denied: false };
+  }
+  if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") {
+    return { reason: "Камера занята другим приложением (звонок, камера, другой браузер). Закройте его и нажмите «Попробовать ещё раз».", denied: false };
+  }
+  const how = {
+    "tg-ios": "Откройте Настройки iPhone → Telegram → включите «Камера». Затем вернитесь сюда и нажмите «Обновить страницу».",
+    "tg-android": "Откройте настройки телефона → Приложения → Telegram → Разрешения → Камера → «Разрешить». Затем вернитесь сюда и нажмите «Обновить страницу».",
+    "tg-desktop": "Разрешите Telegram доступ к камере в настройках компьютера (Конфиденциальность → Камера) и нажмите «Обновить страницу».",
+    ios: "Нажмите «аА» в адресной строке → «Настройки веб-сайта» → Камера → «Разрешить», затем нажмите «Обновить страницу». Если не помогло: Настройки iPhone → Safari → Камера → «Спросить».",
+    android: "Нажмите на значок слева от адреса сайта → Разрешения (Настройки сайта) → Камера → «Разрешить», затем нажмите «Обновить страницу».",
+    desktop: "Нажмите на значок слева от адреса сайта → Камера → «Разрешить», затем нажмите «Обновить страницу».",
+  }[where()];
+  return { reason: `Нет доступа к камере. ${how}`, denied: true };
+}
+
 /** Кадры с камеры идут: размер известен и время видео движется. */
 async function framesFlow(video, ms) {
   const t0 = performance.now();
@@ -96,8 +125,9 @@ export async function runScanner(root, { consent = false } = {}) {
   let stream;
   try {
     stream = await getCamera("user");
-  } catch {
-    return { ok: false, reason: "Нет доступа к камере. Разрешите его в настройках браузера и попробуйте снова." };
+  } catch (e) {
+    const { reason, denied } = cameraError(e);
+    return { ok: false, reason, camera: denied ? "denied" : "error" };
   }
   // iPhone (и Telegram на нём): muted и playsinline нужно выставить свойствами, атрибутов из разметки WebKit не слушается —
   // иначе видео не играет и овал остаётся чёрным (тот же приём, что для фото с камеры в camera.js)

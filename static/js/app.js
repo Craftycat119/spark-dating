@@ -1280,6 +1280,7 @@ function stepScan() {
       ${state.me.consent_bio ? `<p class="small muted">${icons.check} Вы уже дали <a href="#/legal/biometric" data-doc="biometric">согласие на обработку биометрических данных</a> при первой попытке, повторно отмечать не нужно. Отозвать: письмо на craftycat119@mail.ru</p>` : `<label class="check consent" data-bio><input type="checkbox" name="consent_bio"><span>Даю <a href="#/legal/biometric" data-doc="biometric">согласие на обработку биометрических персональных данных</a> (изображение лица) для проверки фото и ручной проверки при жалобах</span></label>`}
       <p class="error-text" id="scan-error" hidden></p>
       <button class="btn block" id="start">${icons.shield} Начать проверку</button>
+      <button class="btn ghost block" id="reload" hidden>Обновить страницу</button>
       <button class="btn ghost block" id="change">Выбрать другое фото</button>
       <input type="file" accept="image/*" hidden>
     </div>`, { nav: false });
@@ -1311,11 +1312,17 @@ function stepScan() {
       await reloadMe();
       return state.me.photos.length < 6 ? stepGallery() : nextStep();
     }
+    if (res.camera) $("#scan-area", root).replaceChildren(); // камера не включилась — чёрный овал не нужен, инструкция сразу видна
     err.textContent = res.reason || "Проверка не пройдена";
+    err.classList.toggle("scan-help", !!res.camera);
     err.hidden = false;
+    // камеру запретили: после смены настроек страницу нужно открыть заново, иначе браузер помнит отказ
+    $("#reload", root).hidden = res.camera !== "denied";
     startBtn.hidden = false;
     startBtn.innerHTML = `${icons.shield} Попробовать ещё раз`;
+    err.scrollIntoView({ block: "center", behavior: "smooth" });
   };
+  $("#reload", root).onclick = () => location.reload();
   const input = $("input[type=file]", root);
   $("#change", root).onclick = () => input.click();
   input.onchange = async () => {

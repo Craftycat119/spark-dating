@@ -1295,3 +1295,6 @@ html { overflow-x: hidden; max-width: 100%; }
 .city-opt svg { width: 18px; height: 18px; color: var(--orange); flex: none; }
 .city-opt span { flex: 1; font-weight: 600; }
 .city-opt small { color: var(--muted); }
+/* камера не включилась: инструкция карточкой, а не мелким красным текстом */
+.error-text.scan-help { padding: 14px 16px; border-radius: 16px; background: rgba(255, 91, 31, .1); border: 1px solid rgba(255, 91, 31, .45);
+  color: var(--text, #fff3ea); font-size: 15px; line-height: 1.45; }
