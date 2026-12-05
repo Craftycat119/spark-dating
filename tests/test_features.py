@@ -155,10 +155,12 @@ def test_seed_pets_once():
     assert boss.get("/api/admin/stats").status_code == 200  # открыли панель — объявления добавились
     items = boss.get("/api/animals?category=adoption").json()["items"]
     names = [p["name"] for p in items]
-    assert names[:8] == ["Мраморный пинчер", "Малыши ищут дом", "Маленький мальчишка", "Красавица",
+    assert names[:9] == ["Два пуделя, спасённые с бойни", "Мраморный пинчер", "Малыши ищут дом", "Маленький мальчишка", "Красавица",
                          "Ушастая малышка", "Рыжая малышка", "Лиса-Алиса", "Девочка со стройки"]  # в порядке анкет
     lisa = next(p for p in items if p["name"] == "Лиса-Алиса")
     assert len(lisa["photos"]) == 3 and lisa["city"] == "Нячанг"
+    pud = items[0]
+    assert len(pud["photos"]) == 4 and pud["city"] == "Нячанг" and "бойни" in pud["description"]
     boss.delete(f"/api/animals/{lisa['id']}")
     with SessionLocal() as db:
         assert seed_pets(db) == 0  # удалённое не возвращается
