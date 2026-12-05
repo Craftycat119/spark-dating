@@ -27,6 +27,8 @@ chown -R cofi:cofi $APP_DIR
 
 echo "nginx: сжатие и HTTP/2"
 bash "$SRC/deploy/nginx-speed.sh" || true
+echo "nginx: защита от заваливания запросами"
+bash "$SRC/deploy/nginx-guard.sh" || true
 
 echo "Перезапуск"
 # старые кружки и голосовые в webm → mp4/m4a, чтобы играли на iPhone (уже перекодированные пропускаются)
