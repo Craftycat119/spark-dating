@@ -1880,7 +1880,7 @@ async function confirmSkipVerify() {
 const SKIP_NOTE = `<div class="skip-note">${icons.shield}<div><b>Проверка лица — по желанию</b><p>Её можно пропустить, но тогда в ленте у анкеты будет значок «Не верифицирован». С проверкой — значок «Верифицирован», и вам больше доверяют.</p></div></div>`;
 
 /** Поиск города по первым буквам: список под полем, onPick(город) по нажатию. */
-function cityPicker(pick, onPick) {
+function cityPicker(pick, onPick, { scope = "" } = {}) {
   const list = $(".city-list", pick);
   let timer;
   $("input", pick).oninput = (e) => {
@@ -1889,9 +1889,9 @@ function cityPicker(pick, onPick) {
     if (q.length < 2) { list.innerHTML = ""; return; }
     timer = setTimeout(async () => {
       try {
-        const rows = await api.get(`/api/profile/cities?q=${encodeURIComponent(q)}`);
+        const rows = await api.get(`/api/profile/cities?q=${encodeURIComponent(q)}${scope ? `&scope=${scope}` : ""}`);
         list.innerHTML = rows.length
-          ? rows.map((c, i) => `<button type="button" class="city-opt" data-i="${i}">${icons.pin}<span>${esc(cityLabel(c.name))}</span><small>${esc(c.country)}</small></button>`).join("")
+          ? rows.map((c, i) => `<button type="button" class="city-opt" data-i="${i}">${icons.pin}<span>${esc(cityLabel(c.name))}</span><small translate="no">${esc(c.vi || c.country)}</small></button>`).join("")
           : `<p class="muted small">Ничего не нашли. Попробуйте написать иначе</p>`;
         $$(".city-opt", list).forEach((b) => (b.onclick = () => onPick(rows[Number(b.dataset.i)])));
       } catch { /* сеть: попробуем на следующей букве */ }
@@ -3050,8 +3050,8 @@ function renderSettings() {
       <label class="field" data-radius ${me.search_city ? "hidden" : ""}><span>Искать в радиусе <b id="dist-val">${fmtKm(me.max_distance_km)}</b> км</span>
         <input type="range" name="dist" min="0" max="${RADIUS_STEPS.length - 1}" step="1" value="${radiusIndex(me.max_distance_km)}"></label>
       <div class="field" data-search-city ${me.search_city ? "" : "hidden"}>
-        <p class="hint" data-city-now>${me.search_city ? `${icons.pin} Ищем в городе <b>${esc(cityLabel(me.search_city))}</b> и пригородах (до 40 км)` : "Выберите город — покажем людей оттуда"}</p>
-        <div class="city-pick"><input class="input" type="search" placeholder="Начните вводить город" autocomplete="off" enterkeyhint="search"><div class="city-list" role="listbox"></div></div>
+        <p class="hint" data-city-now>${me.search_city ? `${icons.pin} Ищем в городе <b>${esc(cityLabel(me.search_city))}</b> и пригородах (до 40 км)` : "Выберите город или курорт Вьетнама — покажем людей оттуда"}</p>
+        <div class="city-pick"><input class="input" type="search" placeholder="Например, Нячанг, Муйне, Намбан" autocomplete="off" enterkeyhint="search"><div class="city-list" role="listbox"></div></div>
       </div>
       <p class="hint" id="my-city">${me.city_name ? `${icons.pin} Ваш город: <b>${esc(cityLabel(me.city_name))}</b> — определён по геопозиции` : "Город определится по геопозиции"}</p>
       <label class="switch"><input type="checkbox" name="showcity" ${me.show_city ? "checked" : ""}>
@@ -3159,7 +3159,7 @@ function renderSettings() {
     $("[data-city-now]", root).innerHTML = `${icons.pin} Ищем в городе <b>${esc(cityLabel(c.name))}</b> и пригородах (до 40 км). Нажмите «Сохранить изменения»`;
     $("[data-search-city] .city-list", root).innerHTML = "";
     $("[data-search-city] input", root).value = "";
-  });
+  }, { scope: "vn" }); // пока только Вьетнам
   const hideBox = $("[name=hideme]", root);
   if (hideBox) hideBox.onchange = async () => {
     try {

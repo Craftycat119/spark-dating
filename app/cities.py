@@ -86,3 +86,40 @@ def search(q: str, limit: int = 8) -> list[dict]:
             if len(out) >= limit:
                 break
     return out
+
+
+VN_DATA = Path(__file__).resolve().parent / "data" / "vn_places.json"
+
+
+def _norm(s: str) -> str:
+    """Для сравнения: без регистра, ё→е, без вьетнамских значков, пробелов и дефисов («Mũi Né» = «muine»)."""
+    import unicodedata
+
+    s = s.lower().replace("ё", "е").replace("đ", "d").replace("ð", "d")
+    s = "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
+    return "".join(c for c in s if c.isalnum())
+
+
+@lru_cache(maxsize=1)
+def _vn() -> list[tuple[dict, list[str]]]:
+    """Города Вьетнама и популярные места (Муйне, Намбан…) — tools/build_vn_places.py. Порядок — по важности."""
+    try:
+        rows = json.loads(VN_DATA.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for r in rows:
+        keys = {_norm(x) for x in [r["name"], *r.get("ru", []), *r.get("latin", [])]}
+        keys |= {_latin(_norm(r["name"]))}  # «nyachang», «muyne» — русское название латиницей
+        out.append(({"name": r["name"], "country": "VN", "lat": r["lat"], "lon": r["lon"], "vi": r["vi"]}, sorted(keys)))
+    return out
+
+
+def search_vn(q: str, limit: int = 8) -> list[dict]:
+    """Поиск города в профиле — пока только Вьетнам. Сначала совпадения с начала названия, потом внутри."""
+    q = _norm(q)
+    if len(q) < 2:
+        return []
+    starts = [c for c, keys in _vn() if any(k.startswith(q) for k in keys)]
+    inside = [c for c, keys in _vn() if len(q) >= 3 and c not in starts and any(q in k for k in keys)]
+    return (starts + inside)[:limit]

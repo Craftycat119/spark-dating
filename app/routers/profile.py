@@ -475,11 +475,11 @@ def skip_verify(user: User = Depends(current_user), db: Session = Depends(get_db
 
 
 @router.get("/cities")
-def find_city(q: str = "", user: User = Depends(current_user)):
-    """Поиск города для ручного выбора (если геопозиция в Telegram или браузере запрещена)."""
-    from ..cities import search
+def find_city(q: str = "", scope: str = "", user: User = Depends(current_user)):
+    """Поиск города: для ручного выбора геопозиции (весь мир) или города поиска в профиле (scope=vn — только Вьетнам)."""
+    from ..cities import search, search_vn
 
-    return search(q[:64])
+    return search_vn(q[:64]) if scope == "vn" else search(q[:64])
 
 
 @router.post("/location")

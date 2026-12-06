@@ -18,6 +18,8 @@ export const EN = {
   // ---- добавлено: опрос, ошибки, подсказки ----
   "Кофик": "Kofik",
   "Гостевой просмотр объявлений о питомцах": "Guest view of pet listings",
+  "Выберите город или курорт Вьетнама — покажем людей оттуда": "Pick a city or resort in Vietnam — we'll show people from there",
+  "Например, Нячанг, Муйне, Намбан": "For example, Nha Trang, Mui Ne, Nam Ban",
   "Верифицирован": "Verified",
   "Не верифицирован": "Not verified",
   "не верифицирован": "not verified",

@@ -135,3 +135,16 @@ def test_moderation_rejects_nudity_and_weapons(monkeypatch):
     assert c.get("/api/auth/me").json()["photos"] == []
     monkeypatch.setattr(moderation, "engine", lambda: Fake())  # голый торс у мужчины — можно
     assert upload("/api/profile/photos").status_code == 200
+
+
+def test_profile_city_search_only_vietnam():
+    me = make_user("me@x.io", name="Я")
+
+    def names(q, scope="vn"):
+        return [c["name"] for c in me.get("/api/profile/cities", params={"q": q, "scope": scope}).json()]
+
+    assert names("мунь э") == names("муйне") == names("Mũi Né") == names("muine") == ["Муйне"]
+    assert names("намбан")[0] == "Намбан" and names("nam ban")[0] == "Намбан"
+    assert names("сайгон") == ["Хошимин"] and "Нячанг" in names("ня") and "Далат" in names("da lat")
+    assert names("москва") == [] and names("bangkok") == []  # только Вьетнам
+    assert "Москва" in names("москва", scope="")  # ручной выбор геопозиции при регистрации — по всему миру
