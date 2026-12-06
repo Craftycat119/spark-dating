@@ -78,6 +78,8 @@ class User(Base):
     photo_path: Mapped[str | None] = mapped_column(String(255))
     photo_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     photo_verified_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # взрослый отказался от проверки лица: анкета в ленте со значком «не подтверждён», фото может быть любым (без лица)
+    verify_skipped: Mapped[bool] = mapped_column(Boolean, default=False)
     face_score: Mapped[float | None] = mapped_column(Float)
     selfie_path: Mapped[str | None] = mapped_column(String(255))  # кадр со сканера, видит только админ
     # Проверка возраста по лицу для подростковой ленты: "" — не нужна/не было, pending — похож на взрослого, ждёт админа,
@@ -90,6 +92,12 @@ class User(Base):
     lat: Mapped[float | None] = mapped_column(Float)
     lon: Mapped[float | None] = mapped_column(Float)
     location_updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # город поиска: показывать людей из этого города вместо радиуса вокруг себя (None — по радиусу)
+    search_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    search_lat: Mapped[float | None] = mapped_column(Float)
+    search_lon: Mapped[float | None] = mapped_column(Float)
+    # скрыл анкету: его не видно в ленте знакомств, пока он сам не начнёт листать ленту
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
     max_distance_km: Mapped[int] = mapped_column(Integer, default=12000)  # по умолчанию максимум; меняется только в профиле
     # возраст тех, кого показывать в ленте знакомств (18+); 65 — это «65 и старше»
     age_min: Mapped[int] = mapped_column(Integer, default=18)
@@ -145,8 +153,13 @@ class User(Base):
         """Анкета готова к показу в ленте."""
         return bool(
             self.name and self.age_group and self.gender and self.looking_for
-            and self.survey_done and self.photo_path and self.photo_verified
+            and self.survey_done and self.photo_path and self.photo_ok
         )
+
+    @property
+    def photo_ok(self) -> bool:
+        """Фото подтверждено камерой, или взрослый сам отказался от проверки (тогда в ленте значок «не подтверждён»)."""
+        return bool(self.photo_verified or (self.verify_skipped and self.age_group == "adult"))
 
 
 class EmailCode(Base):

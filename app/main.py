@@ -114,6 +114,9 @@ async def lifespan(_app: FastAPI):
         import threading as _th
 
         _th.Thread(target=face_verify.preload_age_model, name="age-model", daemon=True).start()
+        from . import moderation
+
+        _th.Thread(target=moderation.preload, name="moderation-models", daemon=True).start()  # проверка фото на обнажёнку и оружие
     set_loop(asyncio.get_running_loop())
     telegram_bot.start()
     try:  # видео, обработка которых прервалась перезапуском, — доделать фоном

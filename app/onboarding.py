@@ -33,7 +33,7 @@ def step_of(u: User) -> str:
         return "survey"
     if not u.photo_path:
         return "photo"
-    if not u.photo_verified:
+    if not u.photo_ok:
         return "scan"
     if u.lat is None:
         return "location"

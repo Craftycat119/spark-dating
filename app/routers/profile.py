@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from .. import face_verify, feed_index, push, storage, telegram_bot
+from .. import face_verify, feed_index, moderation, push, storage, telegram_bot
 from ..cities import city_name
 from ..config import settings
 from ..database import get_db
@@ -52,6 +52,10 @@ class ProfileIn(BaseModel):
     age_min: int | None = None
     age_max: int | None = None
     language: str | None = None
+    hidden: bool | None = None  # скрыть анкету из ленты знакомств (без удаления)
+    search_city: str | None = Field(None, max_length=100)  # "" — искать по радиусу вокруг себя
+    search_lat: float | None = Field(None, ge=-90, le=90)
+    search_lon: float | None = Field(None, ge=-180, le=180)
     accept_terms: bool | None = None  # отметил «Принимаю Пользовательское соглашение»
     consent_pd: bool | None = None  # отдельное согласие на обработку персональных данных
     consent_sexuality: bool | None = None  # отдельное согласие на сведения о сексуальности
@@ -175,6 +179,16 @@ def apply_profile(db: Session, user: User, data: ProfileIn, ip: str | None = Non
         user.goals = goals
     if data.tg_notifications is not None:
         user.tg_notifications = data.tg_notifications
+    if data.hidden is not None:
+        user.hidden = data.hidden
+    if data.search_city is not None:
+        name = data.search_city.strip()
+        if not name:
+            user.search_city = user.search_lat = user.search_lon = None
+        else:
+            if data.search_lat is None or data.search_lon is None:
+                raise HTTPException(422, "Выберите город из списка")
+            user.search_city, user.search_lat, user.search_lon = name, data.search_lat, data.search_lon
     if data.max_distance_km is not None:
         user.max_distance_km = max(1, min(data.max_distance_km, settings.max_distance_km))
     if data.age_min is not None or data.age_max is not None:
@@ -198,13 +212,31 @@ def telegram_link(user: User = Depends(current_user)):
     return {"url": telegram_bot.new_link(user.id)}
 
 
+def moderate(rel: str) -> None:
+    """Проверить сохранённый файл (у ролика — его первый кадр) на обнажёнку и оружие; не прошёл — удалить и 400."""
+    path = settings.media_dir / (storage.poster_rel(rel) if storage.is_clip("", rel) else rel)
+    if not path.exists():
+        return
+    try:
+        moderation.check_file(path)
+    except moderation.ModerationError as exc:
+        storage.delete_file(rel)
+        raise HTTPException(400, str(exc)) from exc
+    except Exception:  # noqa: BLE001 — сбой нейросети не должен ломать загрузку
+        log.exception("Проверка фото на запрещённое не запустилась")
+
+
 @router.post("/photo")
-def upload_photo(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+def upload_photo(file: UploadFile = File(...), skip_face: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """skip_face — взрослый без проверки лица: подойдёт любое фото (не обязательно с лицом), но не обнажёнка и не оружие."""
     hit(f"face:{user.id}", 20, 600)  # проверка лица нагружает процессор
+    if skip_face and user.age_group != "adult":
+        raise HTTPException(403, "До 18 лет нужно фото с лицом и проверка камерой")
     data = storage.read_limited(file, settings.max_image_mb)
     rel = storage.save_image(data, "photos")
+    moderate(rel)
 
-    if not face_verify.is_dev_mode():
+    if not skip_face and not face_verify.is_dev_mode():
         try:
             img = face_verify.decode_image((settings.media_dir / rel).read_bytes())
             face_verify.check_profile_photo(face_verify.get_engine(), img)
@@ -218,6 +250,8 @@ def upload_photo(file: UploadFile = File(...), user: User = Depends(current_user
 
     storage.delete_file(user.photo_path)
     user.photo_path = rel
+    if skip_face:
+        user.verify_skipped = True  # сам выбрал анкету без проверки лица
     # Новое фото — снова нужна проверка лицом
     user.photo_verified = False
     user.photo_verified_at = None
@@ -235,6 +269,7 @@ def add_photo(file: UploadFile = File(...), user: User = Depends(current_user), 
         rel = storage.save_gallery_clip(file, storage.CLIP_MAX_MB)  # GIF или короткое видео
     else:
         rel = storage.save_image(storage.read_limited(file, settings.max_image_mb), "gallery")
+    moderate(rel)
     user.photos.append(UserPhoto(path=rel))
     db.commit()
     db.refresh(user)
@@ -331,6 +366,7 @@ def gallery_upload_finish(uid: str, user: User = Depends(current_user), db: Sess
     finally:
         part.unlink(missing_ok=True)
         (_uploads_dir() / f"{uid}.json").unlink(missing_ok=True)
+    moderate(rel)
     user.photos.append(UserPhoto(path=rel))
     db.commit()
     db.refresh(user)
@@ -419,9 +455,23 @@ def verify_face(data: FramesIn, user: User = Depends(current_user), db: Session 
         user.photo_verified = True
         user.photo_verified_at = utcnow()
         user.face_score = result.score
+        user.verify_skipped = False
     db.commit()
     feed_index.invalidate()  # лента увидит изменения сразу
     return {"ok": result.ok, "score": round(result.score, 3), "reason": result.reason, "profile": own_profile(user)}
+
+
+@router.post("/skip-verify")
+def skip_verify(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Взрослый отказывается от проверки лица: анкета попадёт в ленту со значком «не подтверждён»."""
+    if user.age_group != "adult":
+        raise HTTPException(403, "До 18 лет проверка лица обязательна")
+    if not user.photo_path:
+        raise HTTPException(400, "Сначала загрузите фото")
+    user.verify_skipped = True
+    db.commit()
+    feed_index.invalidate()
+    return own_profile(user)
 
 
 @router.get("/cities")

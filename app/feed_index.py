@@ -58,13 +58,17 @@ def candidates(db) -> list[Candidate]:
 
         rows = db.execute(visible_users().with_only_columns(
             User.id, User.birth_date, User.gender, User.looking_for, User.lat, User.lon,
-            User.interests_json, User.goals_json, User.is_bot, User.is_demo))
+            User.interests_json, User.goals_json, User.is_bot, User.is_demo, User.photo_verified, User.hidden))
         items = []
-        for uid, birth, gender, looking, lat, lon, interests_json, goals_json, is_bot, is_demo in rows:
+        for uid, birth, gender, looking, lat, lon, interests_json, goals_json, is_bot, is_demo, checked, hidden in rows:
             interests, goals = json.loads(interests_json or "[]"), json.loads(goals_json or "[]")
             if len(interests) < MIN_INTERESTS or not goals:
                 continue  # опрос не пройден — в ленте не показываем
+            if hidden:
+                continue  # сам скрыл анкету
             age = years_between(birth)
+            if not checked and group_for(age) != "adult":
+                continue  # 14–17 — только с проверкой лица
             items.append(Candidate(uid, group_for(age), gender, looking, snap(lat), snap(lon),
                                    interests, frozenset(goals), bool(is_bot), bool(is_demo), age))
         _items, _built = items, time.monotonic()

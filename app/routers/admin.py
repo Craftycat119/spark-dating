@@ -53,6 +53,8 @@ def user_row(u: User) -> dict:
         "auth_provider": u.auth_provider,
         "photo_url": photo_url(u),
         "photo_verified": u.photo_verified,
+        "verify_skipped": bool(u.verify_skipped) and not u.photo_verified and u.age_group == "adult",
+        "hidden": bool(u.hidden),
         "gender_label": GENDERS.get(u.gender or ""),
         "orientation_label": ORIENTATIONS.get(u.orientation or ""),
         "show_identity": u.show_identity,
@@ -275,9 +277,13 @@ def users(q: str = "", interest: str = "", kind: str = "people", step: str = "",
     if interest in INTERESTS:
         query = query.where(User.interests_json.like(f'%"{interest}"%'))
     per_page = max(1, min(per_page, 100))
-    if step in ORDER:
-        # шаг регистрации считается по нескольким полям — фильтруем здесь (анкет немного)
-        everyone_ = [u for u in db.scalars(query.where(User.is_admin.is_(False)).order_by(User.id.desc())).unique().all() if step_of(u) == step]
+    if step in ORDER or step == "verified":
+        # шаг регистрации считается по нескольким полям — фильтруем здесь (анкет немного).
+        # done — полностью прошли регистрацию (видят ленту), verified — из них ещё и подтвердили фото камерой
+        def fits(u):
+            return step_of(u) == "done" and u.photo_verified if step == "verified" else step_of(u) == step
+
+        everyone_ = [u for u in db.scalars(query.where(User.is_admin.is_(False)).order_by(User.id.desc())).unique().all() if fits(u)]
         total = len(everyone_)
         rows = everyone_[(max(page, 1) - 1) * per_page:max(page, 1) * per_page]
     else:

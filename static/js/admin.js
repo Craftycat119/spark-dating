@@ -179,7 +179,7 @@ async function users(arg) {
     <div class="toolbar">
       <input class="input" type="search" placeholder="Имя, почта, @telegram или ID" value="${esc(usersState.q)}">
       <select class="input" data-step-filter><option value="">Любой шаг регистрации</option>${Object.entries(STEP_LABELS).map(([k, l]) =>
-        `<option value="${k}" ${usersState.step === k ? "selected" : ""}>${k === "done" ? l : "Остановились: " + l}</option>`).join("")}</select>
+        `<option value="${k}" ${usersState.step === k ? "selected" : ""}>${k === "done" ? "Полностью прошли регистрацию (видят ленту)" : "Остановились: " + l}</option>`).join("")}<option value="verified" ${usersState.step === "verified" ? "selected" : ""}>Прошли регистрацию и подтвердили фото</option></select>
       <select class="input" data-interest><option value="">Любые интересы</option>${catalog.map((k) => `<option ${usersState.interest === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
     </div>
     <details class="add-admin">
@@ -263,7 +263,7 @@ async function loadUsers() {
       <td>${dt(u.created_at)}</td>
       <td>${esc(u.registration_ip || "—")}</td>
       <td>${tags(u.goals)}</td>
-      <td>${u.reg_step && u.reg_step !== "done" ? `<span class="tag warn">Остановился: ${esc(u.reg_step_label)}</span>` : u.reg_step === "done" ? '<span class="tag ok">Регистрация ✓</span>' : ""}${u.feed_problem && u.reg_step === "done" ? `<span class="tag warn">Не в ленте: ${esc(u.feed_problem)}</span>` : u.reg_step === "done" && !u.feed_problem ? '<span class="tag ok">В ленте</span>' : ""}${u.age_review === "pending" ? '<span class="tag warn">🔞 Проверить возраст</span>' : ""}${u.is_banned ? '<span class="tag warn">Заблокирован</span>' : ""}${u.photo_verified ? '<span class="tag ok">Фото ✓</span>' : '<span class="tag warn">Фото не проверено</span>'}${u.online ? '<span class="tag ok">В сети</span>' : ""}</td>
+      <td>${u.reg_step && u.reg_step !== "done" ? `<span class="tag warn">Остановился: ${esc(u.reg_step_label)}</span>` : u.reg_step === "done" ? '<span class="tag ok">Регистрация ✓</span>' : ""}${u.feed_problem && u.reg_step === "done" ? `<span class="tag warn">Не в ленте: ${esc(u.feed_problem)}</span>` : u.reg_step === "done" && !u.feed_problem ? '<span class="tag ok">В ленте</span>' : ""}${u.age_review === "pending" ? '<span class="tag warn">🔞 Проверить возраст</span>' : ""}${u.is_banned ? '<span class="tag warn">Заблокирован</span>' : ""}${u.photo_verified ? '<span class="tag ok">Фото ✓</span>' : u.verify_skipped ? '<span class="tag ok" title="Сам отказался от проверки лица: в ленте со значком «не подтверждён»">Фото не подтверждено</span>' : '<span class="tag warn">Фото не проверено</span>'}${u.online ? '<span class="tag ok">В сети</span>' : ""}</td>
     </tr>`).join("")}</tbody></table>
     <div class="pager"><button data-p="-1" ${usersState.page <= 1 ? "disabled" : ""}>Назад</button>
       <span>Страница ${usersState.page} из ${pages} · всего ${res.total}</span>

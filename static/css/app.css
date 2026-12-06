@@ -1298,3 +1298,36 @@ html { overflow-x: hidden; max-width: 100%; }
 /* камера не включилась: инструкция карточкой, а не мелким красным текстом */
 .error-text.scan-help { padding: 14px 16px; border-radius: 16px; background: rgba(255, 91, 31, .1); border: 1px solid rgba(255, 91, 31, .45);
   color: var(--text, #fff3ea); font-size: 15px; line-height: 1.45; }
+
+/* Значок «Верифицирован / Не верифицирован» во взрослой ленте; подсказка по наведению или нажатию */
+.vbadge { position: relative; display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; padding: 3px 9px 3px 6px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; line-height: 1.3; vertical-align: middle; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.vbadge.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); }
+.vbadge.no { color: var(--orange-hi); background: color-mix(in srgb, var(--orange) 12%, transparent); border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent); }
+:root[data-theme="light"] .vbadge.no { color: var(--orange-deep); }
+.vbadge .ph, .vbadge .ph-fill, .vbadge svg { font-size: 14px; width: 14px; height: 14px; }
+.vbadge > b { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--orange); color: #fff; font-size: 11px; font-weight: 800; }
+.vbadge .vb-tip { display: none; position: absolute; z-index: 30; left: 0; top: calc(100% + 8px); width: min(260px, 78vw); padding: 10px 12px; border-radius: 14px;
+  background: var(--toast-bg); color: var(--toast-fg); font-size: 13px; font-weight: 500; line-height: 1.4; text-align: left; white-space: normal;
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .55); }
+.vbadge .vb-tip::before { content: ""; position: absolute; left: 18px; top: -6px; border: 6px solid transparent; border-top: 0; border-bottom-color: var(--toast-bg); }
+.vbadge.show .vb-tip { display: block; animation: vb-in .18s var(--ease); }
+@media (hover: hover) { .vbadge:hover .vb-tip, .vbadge:focus-visible .vb-tip { display: block; } }
+@keyframes vb-in { from { opacity: 0; transform: translateY(-4px); } }
+.person .meta, .profile-view .meta { overflow: visible; }
+/* открытая подсказка — поверх нитки с интересами и кнопок */
+.person:has(.vbadge.show), .profile-body:has(.vbadge.show) { position: relative; z-index: 60; }
+@media (hover: hover) { .person:has(.vbadge:hover), .profile-body:has(.vbadge:hover) { position: relative; z-index: 60; } }
+
+/* Регистрация: проверка лица по желанию (взрослым) */
+.skip-note { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 18px;
+  background: color-mix(in srgb, var(--orange) 10%, transparent); border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent); }
+.skip-note > .ph, .skip-note > svg { flex: none; font-size: 24px; color: var(--orange-hi); margin-top: 2px; }
+.skip-note b { display: block; font-size: 15px; margin-bottom: 4px; }
+.skip-note p { margin: 0; font-size: 14px; color: var(--text-soft); line-height: 1.45; }
+
+/* Лента: «анкета скрыта», «ищем в городе» */
+.feed-note { display: flex; gap: 10px; align-items: center; margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.4;
+  background: var(--surface); border: 1px solid var(--line); color: var(--text-soft); }
+.feed-note > .ph, .feed-note > svg { flex: none; font-size: 18px; color: var(--orange-hi); }
+.feed-note a { color: var(--orange-hi); }

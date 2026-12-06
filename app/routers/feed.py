@@ -4,7 +4,7 @@ import json
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -37,9 +37,12 @@ def _require_access(user: User) -> None:
         raise HTTPException(409, {"code": "need_location", "message": "Разрешите доступ к геопозиции"})
 
 
+CITY_KM = 40  # «в городе»: до 40 км от центра — вместе с пригородами
+
+
 def visible_users():
     return select(User).where(
-        User.photo_verified.is_(True),
+        or_(User.photo_verified.is_(True), User.verify_skipped.is_(True)),  # взрослый без проверки — со значком
         User.is_banned.is_(False),
         User.lat.is_not(None),
         User.birth_date.is_not(None),
@@ -64,7 +67,7 @@ def feed_problem(u: User) -> str | None:
         return "Не указан пол"
     if not u.photo_path:
         return "Нет фото"
-    if not u.photo_verified:
+    if not u.photo_ok:
         return "Фото не проверено камерой"
     if u.lat is None:
         return "Нет геопозиции"
@@ -72,6 +75,8 @@ def feed_problem(u: User) -> str | None:
         return "Меньше 3 интересов"
     if not u.goals:
         return "Не выбрано, что ищет"
+    if u.hidden:
+        return "Скрыл анкету"
     return None
 
 
@@ -92,6 +97,8 @@ def get_feed(limit: int = 10, user: User = Depends(current_user), db: Session = 
     swiped = set(db.scalars(select(Swipe.to_user_id).where(Swipe.from_user_id == user.id, Swipe.recycled_at.is_(None)))) | blocks.hidden_ids(db, user.id)
     liked_before = set(db.scalars(select(Swipe.to_user_id).where(Swipe.from_user_id == user.id, Swipe.recycled_at.is_not(None))))
     radius = min(user.max_distance_km or 50, settings.max_distance_km)  # не дальше 12 000 км, даже если сохранено больше
+    # выбран город поиска: люди в пределах CITY_KM от его центра, расстояние на карточке — по-прежнему от себя
+    by_city = user.search_lat is not None and user.search_lon is not None
     my_set, my_n, my_goals = set(user.interests), len(user.interests), set(user.goals)
     # всё о себе считаем один раз, а не для каждой из тысяч анкет
     me_id, me_demo, me_group, me_gender, me_looking = user.id, bool(user.is_demo), user.age_group, user.gender, user.looking_for
@@ -100,20 +107,23 @@ def get_feed(limit: int = 10, user: User = Depends(current_user), db: Session = 
     age_lo = (user.age_min or 18) if me_group == "adult" else 0
     age_hi = (user.age_max or 65) if me_group == "adult" and (user.age_max or 65) < 65 else 200
     max_dlat = radius / 111.0 + GRID
+    if by_city:
+        c_slat, c_slon = snap(user.search_lat), snap(user.search_lon)
+        max_dlat = CITY_KM / 111.0 + GRID
     scored = []
     for c in feed_index.candidates(db):
         if c.id == me_id or c.id in swiped or c.group != me_group:
             continue  # подростки и взрослые никогда не видят друг друга
         if (c.is_bot if me_demo else (c.is_bot or c.is_demo)) != me_demo:
             continue  # демо-гости видят только ботов, настоящие люди — только настоящих
-        if abs(c.slat - me_slat) > max_dlat:
+        if abs(c.slat - (c_slat if by_city else me_slat)) > max_dlat:
             continue  # заведомо дальше радиуса — без точного расчёта
         if not compatible(me_gender, me_looking, c.gender, c.looking):
             continue
         if c.age is not None and not (age_lo <= c.age <= age_hi):
             continue
         d = max(1, round(haversine_km(me_slat, me_slon, c.slat, c.slon)))
-        if d > radius:
+        if (haversine_km(c_slat, c_slon, c.slat, c.slon) > CITY_KM) if by_city else d > radius:
             continue
         # то же, что match_score, но на готовых множествах
         common = [i for i in c.interests if i in my_set]
@@ -268,6 +278,9 @@ def swipe(data: SwipeIn, background: BackgroundTasks, user: User = Depends(curre
     target = db.scalar(audience(visible_users(), user).where(User.id == data.user_id))
     if not target or target.age_group != user.age_group:
         raise HTTPException(404, "Анкета больше не доступна")
+    if user.hidden:  # скрыл анкету, но снова листает ленту — значит, снова активен
+        user.hidden = False
+        feed_index.invalidate()
 
     if blocks.between(db, user.id, target.id) or not compatible(user.gender, user.looking_for, target.gender, target.looking_for):
         raise HTTPException(404, "Анкета больше не доступна")

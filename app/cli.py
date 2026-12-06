@@ -181,6 +181,9 @@ def main() -> None:
             print(f"Добавлено объявлений: {seed_pets(db)}")
     elif args.cmd == "download-models":
         download_models()
+        from .moderation import engine
+
+        engine().load()  # проверка фото на обнажёнку и оружие
         print("Готово")
     elif args.cmd == "convert-media":
         from .models import Message

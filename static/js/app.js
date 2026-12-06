@@ -363,7 +363,7 @@ function onboardingStep(me) {
   if (!me.survey_done && !me.extras_done) return "extras"; // рост, вес, знак — только при первой регистрации
   if (!me.survey_done) return "survey";
   if (!me.photo_url) return "photo";
-  if (!me.photo_verified) return "scan";
+  if (!me.photo_ok) return "scan"; // взрослый мог сам пропустить проверку лица
   if (!me.has_location) return "location";
   return null;
 }
@@ -397,7 +397,7 @@ function route() {
     case "chats": return renderChats();
     case "likes": return renderLikes();
     case "chat": return renderChats().then(() => openChat(Number(arg)));
-    case "settings": return arg === "interests" ? renderSurvey({ editing: true }) : renderSettings();
+    case "settings": return arg === "interests" ? renderSurvey({ editing: true }) : arg === "verify" ? stepScan({ voluntary: true }) : renderSettings();
     default: return renderFeed();
   }
 }
@@ -1227,11 +1227,11 @@ function renderSurvey({ editing = false, fromEnd = false } = {}) {
   draw();
 }
 
-function photoPicker(root, onUploaded) {
+function photoPicker(root, onUploaded, { onError = null } = {}) {
   const drop = $(".photo-drop", root);
   const input = $("input[type=file]", root);
   const err = $(".error-text", root);
-  const upload = async (file) => {
+  const upload = async (file, skipFace = false) => {
     if (!file) return;
     drop.style.backgroundImage = `url(${URL.createObjectURL(file)})`;
     drop.classList.add("has");
@@ -1240,13 +1240,14 @@ function photoPicker(root, onUploaded) {
     const fd = new FormData();
     fd.append("file", await shrinkImage(file));
     try {
-      await api.post("/api/profile/photo", fd);
+      await api.post(`/api/profile/photo${skipFace ? "?skip_face=1" : ""}`, fd);
       drop.innerHTML = "";
       onUploaded();
     } catch (ex) {
       drop.innerHTML = "";
       err.textContent = ex.message;
       err.hidden = false;
+      onError?.(ex, file, (f) => upload(f, true));
     }
   };
   drop.onclick = () => input.click();
@@ -1260,20 +1261,36 @@ function stepPhoto() {
     <div class="stack">
       <h1>Ваше фото</h1>
       <p class="muted">Нужно фото, где хорошо видно лицо, и только ваше. Следующим шагом сверим его с камерой.</p>
+      ${state.me.age_group === "adult" ? SKIP_NOTE : ""}
       <div class="photo-drop" role="button" tabindex="0"><div>${icons.image}Загрузить из галереи</div></div>
       <button type="button" class="btn ghost block" data-camera>${icons.camera} Сделать фото сейчас</button>
       <input type="file" accept="image/*" hidden>
       <p class="error-text" hidden></p>
+      <button type="button" class="btn ghost block" data-noface hidden>Загрузить это фото без проверки лица</button>
     </div>`, { nav: false });
   bindBack(root, STEP_BACK.photo);
-  photoPicker(root, nextStep);
+  const noface = $("[data-noface]", root);
+  photoPicker(root, nextStep, {
+    onError: (ex, file, again) => {
+      // взрослый: на фото нет лица — можно оставить его, отказавшись от проверки. Обнажёнку и оружие не пускаем никому
+      noface.hidden = state.me.age_group !== "adult" || ex.status !== 400 || /^Фото не подходит/.test(ex.message);
+      noface.onclick = async () => {
+        if (!(await confirmSkipVerify())) return;
+        noface.hidden = true;
+        again(file);
+      };
+    },
+  });
 }
 
-function stepScan() {
-  const root = screen(`${stepsBar("scan")}
+function stepScan({ voluntary = false } = {}) {
+  const adult = state.me.age_group === "adult";
+  const root = screen(`${voluntary ? backBtn("В профиль") : stepsBar("scan")}
     <div class="stack">
       <h1>Проверка, что это вы</h1>
       <p class="muted">Держите лицо в овале и делайте, что написано сверху на экране камеры. Это защищает от чужих фото.</p>
+      ${adult && !voluntary ? SKIP_NOTE : ""}
+      ${voluntary ? `<p class="hint">После проверки в ленте у анкеты будет значок «Верифицирован». Нужно фото, где хорошо видно ваше лицо: если на нём не вы, сначала выберите другое.</p>` : ""}
       <ol class="scan-steps"><li><span class="n">1</span>${headIcon()}Смотрите прямо</li><li><span class="n">2</span>${headIcon("left")}Поверните влево</li><li><span class="n">3</span>${headIcon("right")}Поверните вправо</li></ol>
       <div class="profile-hero"><img src="${esc(state.me.photo_url)}" alt="Ваше фото"><p class="small muted">Сверяем с этим фото</p></div>
       <div id="scan-area"></div>
@@ -1282,9 +1299,18 @@ function stepScan() {
       <button class="btn block" id="start">${icons.shield} Начать проверку</button>
       <button class="btn ghost block" id="reload" hidden>Обновить страницу</button>
       <button class="btn ghost block" id="change">Выбрать другое фото</button>
+      ${adult && !voluntary ? `<button class="btn quiet block" id="skip-verify">Пропустить проверку</button>` : ""}
       <input type="file" accept="image/*" hidden>
     </div>`, { nav: false });
-  bindBack(root, STEP_BACK.scan);
+  bindBack(root, voluntary ? () => go("#/settings") : STEP_BACK.scan);
+  $("#skip-verify", root)?.addEventListener("click", async () => {
+    if (!(await confirmSkipVerify())) return;
+    try {
+      state.me = await api.post("/api/profile/skip-verify");
+      toast("Проверку можно пройти позже в профиле");
+      nextStep();
+    } catch (ex) { toast(ex.message, { error: true }); }
+  });
   const startBtn = $("#start", root);
   const err = $("#scan-error", root);
   // лицо показалось сканеру взрослым, а анкета 14–17: ждём ручной проверки, перепроходить нельзя
@@ -1310,6 +1336,7 @@ function stepScan() {
     if (res.ok) {
       toast("Фото подтверждено");
       await reloadMe();
+      if (voluntary) return go("#/settings");
       return state.me.photos.length < 6 ? stepGallery() : nextStep();
     }
     if (res.camera) $("#scan-area", root).replaceChildren(); // камера не включилась — чёрный овал не нужен, инструкция сразу видна
@@ -1330,6 +1357,7 @@ function stepScan() {
     fd.append("file", input.files[0]);
     try {
       await api.post("/api/profile/photo", fd);
+      if (voluntary) { await reloadMe(); return stepScan({ voluntary }); }
       nextStep();
     } catch (ex) { toast(ex.message, { error: true }); }
   };
@@ -1462,29 +1490,13 @@ function stepLocation() {
     pick.hidden = false;
     $("input", pick).focus();
   };
-  const list = $(".city-list", pick);
-  let timer;
-  $("input", pick).oninput = (e) => {
-    clearTimeout(timer);
-    const q = e.target.value.trim();
-    if (q.length < 2) { list.innerHTML = ""; return; }
-    timer = setTimeout(async () => {
-      try {
-        const rows = await api.get(`/api/profile/cities?q=${encodeURIComponent(q)}`);
-        list.innerHTML = rows.length
-          ? rows.map((c, i) => `<button type="button" class="city-opt" data-i="${i}">${icons.pin}<span>${esc(cityLabel(c.name))}</span><small>${esc(c.country)}</small></button>`).join("")
-          : `<p class="muted small">Ничего не нашли. Попробуйте написать иначе</p>`;
-        $$(".city-opt", list).forEach((b) => (b.onclick = async () => {
-          const c = rows[Number(b.dataset.i)];
-          try {
-            await api.post("/api/profile/location", { lat: c.lat, lon: c.lon });
-            toast(`Город: ${cityLabel(c.name)}`);
-            nextStep();
-          } catch (ex2) { toast(ex2.message, { error: true }); }
-        }));
-      } catch { /* сеть: попробуем на следующей букве */ }
-    }, 250);
-  };
+  cityPicker(pick, async (c) => {
+    try {
+      await api.post("/api/profile/location", { lat: c.lat, lon: c.lon });
+      toast(`Город: ${cityLabel(c.name)}`);
+      nextStep();
+    } catch (ex2) { toast(ex2.message, { error: true }); }
+  });
 }
 
 async function refreshLocationSilently() {
@@ -1592,6 +1604,8 @@ async function renderFeed() {
     <div class="topbar"><span class="row" style="gap:8px"><span class="logo">cofi<span>°</span></span>${state.me.is_demo ? '<span class="demo-pill">демо</span>' : ""}</span>
       <span class="row" style="gap:10px">${state.me.city_name ? `<button class="my-place" data-relocate title="Обновить геопозицию">${icons.pin} ${esc(cityLabel(state.me.city_name))}</button>` : ""}<span class="counter"></span></span></div>
     ${feedTabs("people", state.me)}
+    ${state.me.hidden ? `<div class="feed-note" data-hidden-note>${icons.user}<span>Ваша анкета скрыта: в ленте вас не видят. Поставьте лайк или крестик — и анкета снова появится.</span></div>` : ""}
+    ${state.me.search_city ? `<div class="feed-note">${icons.pin}<span>Ищем в городе <b>${esc(cityLabel(state.me.search_city))}</b> · <a href="#/settings">изменить</a></span></div>` : ""}
     <div class="deck" aria-live="polite"><div class="skeleton" style="position:relative;height:420px"></div></div>
     <p class="swipe-hint" hidden>${isDesktop() ? "Клавиши: → нравится, ← дальше. Нажмите на фото, чтобы открыть анкету" : "Свайп по нитке вниз: нравится, вверх: дальше. Нажмите на фото, чтобы открыть анкету"}</p>
     <div class="btns" hidden>
@@ -1708,6 +1722,7 @@ async function renderFeed() {
         deck.replaceChildren(h(`<div class="empty"><p class="lead">Начинаем второй круг…</p></div>`));
         return;
       }
+      if (state.me.search_city) return empty("Пока никого", `В городе ${cityLabel(state.me.search_city)} новых анкет нет. Выберите другой город или ищите рядом с собой.`, "Открыть профиль", () => go("#/settings"));
       return state.me.max_distance_km >= 12000
         ? empty("Пока никого", "Новых анкет пока нет. Загляните позже: люди регистрируются каждый день.", "Открыть профиль", () => go("#/settings"))
         : empty("Рядом пока никого", `В радиусе ${fmtKm(state.me.max_distance_km)} км новых анкет нет. Увеличьте радиус в профиле или добавьте интересов.`, "Открыть профиль", () => go("#/settings"));
@@ -1721,7 +1736,7 @@ async function renderFeed() {
           ${c.photos_count ? `<span class="more">+${c.photos_count} фото</span>` : ""}
         </button>
         <div class="pname" translate="no">${esc(c.name)}<span>, ${c.age}</span></div>
-        <div class="meta">${[c.city ? esc(cityLabel(c.city)) : "", kmText(c.distance_km), c.verified ? "фото подтверждено" : ""].filter(Boolean).join(" · ")}</div>
+        <div class="meta">${verifyBadge(c)}${[c.city ? esc(cityLabel(c.city)) : "", kmText(c.distance_km), isTeen() && c.verified ? "фото подтверждено" : ""].filter(Boolean).join(" · ")}</div>
         ${c.liked_before ? `<span class="liked-before">${icons.heart} Вы уже лайкали — ждём ответа</span>` : ""}
         ${c.bio ? `<p class="pbio" translate="no">${esc(c.bio)}</p>` : ""}
       </article>
@@ -1742,6 +1757,7 @@ async function renderFeed() {
     $$("button", btns).forEach((b) => (b.disabled = true));
     navigator.vibrate?.(like ? 12 : 6);
     const request = api.post("/api/feed/swipe", { user_id: c.id, like }).catch((ex) => { toast(ex.message, { error: true }); return {}; });
+    if (state.me.hidden) { state.me.hidden = false; $("[data-hidden-note]", root)?.remove(); toast("Анкета снова видна в ленте"); }
     const [res] = await Promise.all([request, thread.play(like ? "like" : "skip")]);
     if (res.match) showMatch({ conversation_id: res.conversation_id, user: res.user, common: res.user.common });
     cards.shift();
@@ -1832,6 +1848,57 @@ async function renderFeed() {
 // ---------------- Подробная анкета ----------------
 
 /** «Парень · Би · 182 см · 76 кг · Лев» — только то, что человек указал и разрешил показывать. */
+const VERIFIED_TIP = "Аккаунт верифицирован: человек прошёл проверку лица камерой, на фото — он сам.";
+const UNVERIFIED_TIP = "Аккаунт не верифицирован: человек не проходил проверку лица, фото может быть не его. Будьте внимательнее при общении и встрече.";
+
+/** Значок во взрослой ленте: верифицирован или нет. Подсказка — при наведении или нажатии. */
+function verifyBadge(p) {
+  if (isTeen()) return ""; // в ленте 14–17 проверку проходят все
+  const ok = !!p.verified;
+  return `<span class="vbadge ${ok ? "ok" : "no"}" role="button" tabindex="0" data-vbadge aria-label="${ok ? "Аккаунт верифицирован" : "Аккаунт не верифицирован"}">${ok ? icons.check : '<b aria-hidden="true">!</b>'}<span>${ok ? "Верифицирован" : "Не верифицирован"}</span><span class="vb-tip" role="tooltip">${ok ? VERIFIED_TIP : UNVERIFIED_TIP}</span></span>`;
+}
+
+// нажатие на значок показывает подсказку и не открывает анкету; нажатие мимо — прячет
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-vbadge]");
+  $$(".vbadge.show").forEach((x) => x !== b && x.classList.remove("show"));
+  if (!b) return;
+  e.stopPropagation();
+  e.preventDefault();
+  b.classList.toggle("show");
+}, true);
+document.addEventListener("keydown", (e) => {
+  const b = e.target.closest?.("[data-vbadge]");
+  if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); b.classList.toggle("show"); }
+});
+
+/** Взрослому — не обязательно: можно пропустить проверку лица, тогда в ленте значок «Не верифицирован». */
+async function confirmSkipVerify() {
+  return confirmDialog("Точно пропустить проверку? Анкета появится в ленте со значком «Не верифицирован», и ей будут меньше доверять. Пройти проверку можно позже в профиле.", "Да, пропустить");
+}
+
+const SKIP_NOTE = `<div class="skip-note">${icons.shield}<div><b>Проверка лица — по желанию</b><p>Её можно пропустить, но тогда в ленте у анкеты будет значок «Не верифицирован». С проверкой — значок «Верифицирован», и вам больше доверяют.</p></div></div>`;
+
+/** Поиск города по первым буквам: список под полем, onPick(город) по нажатию. */
+function cityPicker(pick, onPick) {
+  const list = $(".city-list", pick);
+  let timer;
+  $("input", pick).oninput = (e) => {
+    clearTimeout(timer);
+    const q = e.target.value.trim();
+    if (q.length < 2) { list.innerHTML = ""; return; }
+    timer = setTimeout(async () => {
+      try {
+        const rows = await api.get(`/api/profile/cities?q=${encodeURIComponent(q)}`);
+        list.innerHTML = rows.length
+          ? rows.map((c, i) => `<button type="button" class="city-opt" data-i="${i}">${icons.pin}<span>${esc(cityLabel(c.name))}</span><small>${esc(c.country)}</small></button>`).join("")
+          : `<p class="muted small">Ничего не нашли. Попробуйте написать иначе</p>`;
+        $$(".city-opt", list).forEach((b) => (b.onclick = () => onPick(rows[Number(b.dataset.i)])));
+      } catch { /* сеть: попробуем на следующей букве */ }
+    }, 250);
+  };
+}
+
 function aboutLine(p) {
   const zLabel = p.zodiac_label || state.config.zodiac?.[p.zodiac] || "";
   const zodiac = zLabel ? `${ZODIAC_SIGNS[p.zodiac] || ""} ${esc(zLabel)}`.trim() : "";
@@ -1867,7 +1934,7 @@ async function openProfile(userId, { onDecide = null, preview = false, onCancelL
     ${preview ? `<div class="preview-pill">${icons.user} Так вашу анкету видят другие</div>` : ""}
     <div class="profile-body">
       <div class="pname" translate="no">${esc(p.name)}<span>, ${p.age}</span></div>
-      <div class="meta muted small" style="margin-top:6px">${[p.city ? `${icons.pin} ${esc(cityLabel(p.city))}` : "", kmText(p.distance_km), p.verified ? "фото подтверждено" : "", p.online ? "в сети" : ""].filter(Boolean).join(" · ")}</div>
+      <div class="meta muted small" style="margin-top:6px">${verifyBadge(p)}${[p.city ? `${icons.pin} ${esc(cityLabel(p.city))}` : "", kmText(p.distance_km), isTeen() && p.verified ? "фото подтверждено" : "", p.online ? "в сети" : ""].filter(Boolean).join(" · ")}</div>
       ${aboutLine(p) ? `<p class="about-line">${aboutLine(p)}</p>` : ""}
       <div class="match-strip">
         <div><b>${preview ? "?" : `${p.match}%`}</b><span>${preview ? "совпадение у каждого своё" : "совпадение"}</span></div>
@@ -2037,7 +2104,7 @@ async function renderLikes() {
   const row = (p, kind) => `
     <button class="like-item" data-kind="${kind}" data-id="${p.id}" data-conv="${p.conversation_id || ""}">
       <img class="avatar" src="${esc(p.photo_url || "")}" alt="">
-      <span class="body"><b translate="no">${esc(p.name)}, ${p.age}</b><span class="muted small">${[p.city ? esc(cityLabel(p.city)) : "", p.verified ? "фото подтверждено" : ""].filter(Boolean).join(" · ")}</span></span>
+      <span class="body"><b translate="no">${esc(p.name)}, ${p.age}</b><span class="muted small">${[p.city ? esc(cityLabel(p.city)) : "", p.verified ? "фото подтверждено" : isTeen() ? "" : "не верифицирован"].filter(Boolean).join(" · ")}</span></span>
       <span class="act">${kind === "mutual" ? icons.chat : kind === "received" ? icons.heart : ""}</span>
     </button>`;
   const section = (kind, title, hint, list, empty) => `
@@ -2058,6 +2125,7 @@ async function renderLikes() {
       onDecide: async (like) => {
         try {
           const r = await api.post("/api/feed/swipe", { user_id: id, like });
+          state.me.hidden = false;
           if (r.match && r.conversation_id) { toast("Это взаимно! Можно писать"); return go(`#/chat/${r.conversation_id}`); }
           renderLikes();
         } catch (ex) { toast(ex.message, { error: true }); }
@@ -2923,13 +2991,20 @@ function renderSettings() {
     <div class="section profile-hero">
       ${me.photo_url ? `<img src="${esc(me.photo_url)}" alt="Ваше фото">` : "<span></span>"}
       <div class="stack" style="gap:8px">
-        ${me.photo_verified ? `<span class="badge-ok">${icons.check} Фото подтверждено</span>` : `<span class="badge-warn">Фото не подтверждено</span>`}
+        ${me.photo_verified ? `<span class="badge-ok">${icons.check} Аккаунт верифицирован</span>` : `<span class="badge-warn">${me.verify_skipped ? "Аккаунт не верифицирован" : "Фото не подтверждено"}</span>`}
+        ${me.verify_skipped ? `<a class="btn" href="#/settings/verify">${icons.shield} Пройти проверку лица</a>` : ""}
         <button class="btn quiet" id="change-photo">Заменить фото</button>
         ${me.name && me.photo_url ? `<button class="btn ghost" id="preview-profile">${icons.user} Как видят мою анкету</button>` : ""}
-        <p class="hint">Новое фото снова нужно будет подтвердить камерой.</p>
+        <p class="hint">${me.verify_skipped ? "Без проверки подойдёт любое фото, кроме обнажённого и с оружием. После проверки появится значок «Верифицирован»." : "Новое фото снова нужно будет подтвердить камерой."}</p>
       </div>
       <input type="file" accept="image/*" hidden>
     </div>
+
+    ${me.age_group && step == null ? `<div class="section stack">
+      <h3>Видимость анкеты</h3>
+      <label class="switch"><input type="checkbox" name="hideme" ${me.hidden ? "checked" : ""}>
+        <span class="label">Скрыть анкету из ленты<small>Вас не увидят в ленте знакомств, а чаты, пары и анкета сохранятся. Как только вы поставите лайк или крестик в ленте, анкета снова станет видна. Раздел «Питомцы» это не затрагивает.</small></span></label>
+    </div>` : ""}
 
     <div class="section">
       <h3>Ещё фото</h3>
@@ -2967,8 +3042,17 @@ function renderSettings() {
           <input type="range" name="agemin" min="18" max="65" step="1" value="${me.age_min}" aria-label="Возраст от">
           <input type="range" name="agemax" min="18" max="65" step="1" value="${me.age_max}" aria-label="Возраст до"></div>
         <div class="dr-scale" aria-hidden="true"><span>18</span><span>65+</span></div></div>` : ""}
-      <label class="field"><span>Искать в радиусе <b id="dist-val">${fmtKm(me.max_distance_km)}</b> км</span>
+      <div class="field"><span>Где искать людей</span>
+        <div class="choice-grid" style="grid-template-columns:1fr 1fr" role="radiogroup" aria-label="Где искать людей">
+          <button type="button" class="chip" data-where="near" aria-pressed="${!me.search_city}">${icons.pin} Рядом со мной</button>
+          <button type="button" class="chip" data-where="city" aria-pressed="${!!me.search_city}">${icons.globe} В городе</button>
+        </div></div>
+      <label class="field" data-radius ${me.search_city ? "hidden" : ""}><span>Искать в радиусе <b id="dist-val">${fmtKm(me.max_distance_km)}</b> км</span>
         <input type="range" name="dist" min="0" max="${RADIUS_STEPS.length - 1}" step="1" value="${radiusIndex(me.max_distance_km)}"></label>
+      <div class="field" data-search-city ${me.search_city ? "" : "hidden"}>
+        <p class="hint" data-city-now>${me.search_city ? `${icons.pin} Ищем в городе <b>${esc(cityLabel(me.search_city))}</b> и пригородах (до 40 км)` : "Выберите город — покажем людей оттуда"}</p>
+        <div class="city-pick"><input class="input" type="search" placeholder="Начните вводить город" autocomplete="off" enterkeyhint="search"><div class="city-list" role="listbox"></div></div>
+      </div>
       <p class="hint" id="my-city">${me.city_name ? `${icons.pin} Ваш город: <b>${esc(cityLabel(me.city_name))}</b> — определён по геопозиции` : "Город определится по геопозиции"}</p>
       <label class="switch"><input type="checkbox" name="showcity" ${me.show_city ? "checked" : ""}>
         <span class="label">Показывать город в анкете<small>Другие увидят только название города, точное место — никогда</small></span></label>
@@ -3061,6 +3145,28 @@ function renderSettings() {
     $$("[data-theme-pick]", root).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
   }));
   const form = $("#profile-form", root);
+  // где искать: рядом (радиус) или в выбранном городе
+  let searchCity = me.search_city ? { name: me.search_city, lat: me.search_lat, lon: me.search_lon } : null;
+  let where = searchCity ? "city" : "near";
+  const paintWhere = () => {
+    $$("[data-where]", root).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.where === where)));
+    $("[data-radius]", root).hidden = where === "city";
+    $("[data-search-city]", root).hidden = where !== "city";
+  };
+  $$("[data-where]", root).forEach((b) => (b.onclick = () => { where = b.dataset.where; paintWhere(); }));
+  cityPicker($("[data-search-city] .city-pick", root), (c) => {
+    searchCity = c;
+    $("[data-city-now]", root).innerHTML = `${icons.pin} Ищем в городе <b>${esc(cityLabel(c.name))}</b> и пригородах (до 40 км). Нажмите «Сохранить изменения»`;
+    $("[data-search-city] .city-list", root).innerHTML = "";
+    $("[data-search-city] input", root).value = "";
+  });
+  const hideBox = $("[name=hideme]", root);
+  if (hideBox) hideBox.onchange = async () => {
+    try {
+      state.me = await api.put("/api/profile", { hidden: hideBox.checked });
+      toast(hideBox.checked ? "Анкета скрыта из ленты" : "Анкета снова видна в ленте");
+    } catch (ex) { hideBox.checked = !hideBox.checked; toast(ex.message, { error: true }); }
+  };
   form.dist.oninput = () => ($("#dist-val", root).textContent = fmtKm(RADIUS_STEPS[form.dist.value]));
   if (form.agemin) {
     // ползунки не заходят друг за друга: «от» не больше «до»
@@ -3090,6 +3196,8 @@ function renderSettings() {
       show_city: form.showcity.checked,
       ...pick,
     };
+    if (where === "city" && !searchCity) { toast("Выберите город из списка", { error: true }); return; }
+    Object.assign(data, where === "city" ? { search_city: searchCity.name, search_lat: searchCity.lat, search_lon: searchCity.lon } : { search_city: "" });
     if (form.tgnotify) data.tg_notifications = form.tgnotify.checked;
     data.height_cm = Number(form.height.value) || 0;
     if (form.weight) data.weight_kg = Number(form.weight.value) || 0;
@@ -3149,8 +3257,10 @@ function renderSettings() {
     const fd = new FormData();
     fd.append("file", input.files[0]);
     try {
-      await api.post("/api/profile/photo", fd);
+      // без проверки лица подойдёт любое фото (кроме обнажёнки и оружия) и сканер не нужен
+      await api.post(`/api/profile/photo${me.verify_skipped ? "?skip_face=1" : ""}`, fd);
       await reloadMe();
+      if (me.verify_skipped) { toast("Фото обновлено"); return renderSettings(); }
       go("#/feed"); // онбординг сам откроет сканер
     } catch (ex) { toast(ex.message, { error: true }); }
   };
