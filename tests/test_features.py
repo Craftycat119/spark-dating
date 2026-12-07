@@ -714,3 +714,33 @@ def test_ukrainian_language_is_saved():
     u = make_user("ua-lang@x.io", name="Оксана")
     assert u.put("/api/profile", json={"language": "uk"}).json()["language"] == "uk"
     assert u.put("/api/profile", json={"language": "xx"}).json()["language"] == "uk"  # неизвестный язык не сохраняем
+
+
+def test_any_participant_deletes_messages_and_clears_chat():
+    from app.config import settings
+
+    a, b, conv = _pair_chat()
+    first = a.post(f"/api/chats/{conv}/messages", json={"text": "Привет"}).json()
+    second = b.post(f"/api/chats/{conv}/messages", json={"text": "Привет!"}).json()
+    pic = a.post(f"/api/chats/{conv}/media", data={"kind": "image"}, files={"file": ("p.jpg", jpeg_bytes(), "image/jpeg")}).json()
+    path = settings.media_dir / pic["media_url"].split("/media/", 1)[1]
+    assert path.exists()
+    # чужому — 404
+    stranger = make_user("st@x.io", name="Чужой")
+    assert stranger.request("DELETE", f"/api/chats/{conv}/messages/{first['id']}").status_code == 404
+    # Боря удаляет сообщение Ани (закреплённое) — пропадает у обоих, закреп снимается
+    b.post(f"/api/chats/{conv}/pin", json={"message_id": first["id"]})
+    assert b.request("DELETE", f"/api/chats/{conv}/messages/{first['id']}").status_code == 200
+    chat = a.get(f"/api/chats/{conv}").json()
+    assert [m["id"] for m in chat["messages"]] == [second["id"], pic["id"]] and chat["pinned"] is None
+    # Аня удаляет фото — файл тоже удалён
+    assert a.request("DELETE", f"/api/chats/{conv}/messages/{pic['id']}").status_code == 200
+    assert not path.exists()
+    assert a.request("DELETE", f"/api/chats/{conv}/messages/{pic['id']}").status_code == 404
+    # очистить переписку
+    a.post(f"/api/chats/{conv}/messages", json={"text": "ещё"})
+    assert stranger.request("DELETE", f"/api/chats/{conv}/messages").status_code == 404
+    r = b.request("DELETE", f"/api/chats/{conv}/messages")
+    assert r.status_code == 200 and r.json()["deleted"] == 2
+    assert a.get(f"/api/chats/{conv}").json()["messages"] == []
+    assert b.post(f"/api/chats/{conv}/messages", json={"text": "Начнём заново"}).status_code == 200

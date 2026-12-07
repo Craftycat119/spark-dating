@@ -2236,6 +2236,40 @@ async function openChat(convId) {
       replaceMessage(await api.post(`/api/chats/${convId}/messages/${m.id}/react`, { reaction }));
     } catch (ex) { toast(ex.message, { error: true }); }
   }
+  // Удалить может любой из двоих — сообщение пропадает у обоих
+  async function removeMessage(m) {
+    if (!(await confirmDialog("Вы уверены, что хотите удалить сообщение? Оно удалится у обоих.", "Удалить"))) return;
+    try {
+      await api.del(`/api/chats/${convId}/messages/${m.id}`);
+      dropMessage(m.id);
+    } catch (ex) { toast(ex.message, { error: true }); }
+  }
+  function dropMessage(id) {
+    msgs.delete(id);
+    const node = $(`[data-mid="${id}"]`, list);
+    if (node) {
+      const prev = node.previousElementSibling;
+      node.remove();
+      // разделитель дня без сообщений под ним больше не нужен
+      if (prev?.classList.contains("day-sep") && !prev.nextElementSibling?.matches(".msg")) {
+        if (!prev.nextElementSibling || prev.nextElementSibling === pendingBox) lastDay = null;
+        prev.remove();
+      }
+    }
+    if (pinned?.id === id) { pinned = null; drawPinned(); }
+    if (!$(".msg", list)) showEmpty();
+  }
+  function showEmpty() {
+    if (!$(".empty", list)) list.prepend(h(`<div class="empty" style="text-align:center"><h3>Вы понравились друг другу</h3><p class="muted small">Начните с общего интереса или запишите кружочек.</p></div>`));
+  }
+  function clearAll() {
+    msgs.clear();
+    $$(".msg, .day-sep", list).forEach((n) => n.remove());
+    lastDay = null;
+    pinned = null;
+    drawPinned();
+    showEmpty();
+  }
   function replaceMessage(m) {
     const old = $(`[data-mid="${m.id}"]`, list);
     if (old) old.replaceWith(decorate(messageEl(m, m.sender_id === state.me.id), m));
@@ -2338,6 +2372,7 @@ async function openChat(convId) {
         ${mine && m.kind === "text" ? `<button role="menuitem" data-a="edit">${icons.pencil}<span>Изменить</span></button>` : ""}
         <button role="menuitem" data-a="pin">${icons.pushPin}<span>${isPinned ? "Открепить" : "Закрепить"}</span></button>
         ${m.kind === "text" ? `<button role="menuitem" data-a="copy">${icons.copy}<span>Копировать</span></button>` : ""}
+        <button role="menuitem" data-a="remove" class="danger">${icons.trash}<span>Удалить</span></button>
       </div></div>`);
     document.body.append(menu);
     const box = $(".msg-menu", menu);
@@ -2362,6 +2397,7 @@ async function openChat(convId) {
       else if (a === "edit") startEdit(m);
       else if (a === "pin") setPin(isPinned ? null : m.id);
       else if (a === "copy") navigator.clipboard?.writeText(m.text).then(() => toast("Скопировано"), () => {});
+      else if (a === "remove") removeMessage(m);
     };
   }
   // долгое нажатие на телефоне, правая кнопка мыши на компьютере
@@ -2396,9 +2432,7 @@ async function openChat(convId) {
     openMsgMenu(m, e.clientY);
   });
 
-  if (!data.messages.length) {
-    list.append(h(`<div class="empty" style="text-align:center"><h3>Вы понравились друг другу</h3><p class="muted small">Начните с общего интереса или запишите кружочек.</p></div>`));
-  }
+  if (!data.messages.length) showEmpty();
   data.messages.forEach(append);
   list.append(pendingBox);
   const uploader = createUploader({
@@ -2415,6 +2449,8 @@ async function openChat(convId) {
   const offs = [
     on("message_edit", (d) => { if (d.message.conversation_id === convId) replaceMessage(d.message); }),
     on("pin", (d) => { if (d.conversation_id === convId) { pinned = d.message; drawPinned(); } }),
+    on("message_delete", (d) => { if (d.conversation_id === convId) dropMessage(d.message_id); }),
+    on("chat_cleared", (d) => { if (d.conversation_id === convId) clearAll(); }),
     on("message", (d) => {
       if (d.message.conversation_id !== convId) return;
       $(".empty", list)?.remove();
@@ -2440,6 +2476,7 @@ async function openChat(convId) {
   $("[data-menu]", el).onclick = () => {
     const sheet = h(`<div class="overlay sheet-overlay" role="dialog" aria-label="Действия с чатом">
       <div class="bottom-sheet stack">
+        <button class="btn ghost block" data-a="clear">${icons.trash} Очистить переписку</button>
         <button class="btn ghost block" data-a="unmatch">${icons.x} Отменить симпатию</button>
         <button class="btn danger block" data-a="block">${icons.block} Заблокировать</button>
         <button class="btn quiet block" data-a="close">Отмена</button>
@@ -2449,7 +2486,14 @@ async function openChat(convId) {
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (!a && e.target !== sheet) return;
       sheet.remove();
-      if (a === "unmatch" && (await cancelMutual(other))) go("#/chats"); else if (a === "block" && (await blockUser(other))) go("#/chats");
+      if (a === "clear") {
+        if (!(await confirmDialog("Вы уверены, что хотите удалить всю переписку? Сообщения и файлы удалятся у обоих.", "Удалить всё"))) return;
+        try {
+          await api.del(`/api/chats/${convId}/messages`);
+          clearAll();
+          toast("Переписка удалена");
+        } catch (ex) { toast(ex.message, { error: true }); }
+      } else if (a === "unmatch" && (await cancelMutual(other))) go("#/chats"); else if (a === "block" && (await blockUser(other))) go("#/chats");
     };
   };
 

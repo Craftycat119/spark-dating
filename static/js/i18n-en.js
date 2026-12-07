@@ -18,6 +18,11 @@ export const EN = {
   // ---- добавлено: опрос, ошибки, подсказки ----
   "Кофик": "Kofik",
   "Гостевой просмотр объявлений о питомцах": "Guest view of pet listings",
+  "Вы уверены, что хотите удалить сообщение? Оно удалится у обоих.": "Are you sure you want to delete this message? It will be deleted for both of you.",
+  "Очистить переписку": "Clear chat",
+  "Вы уверены, что хотите удалить всю переписку? Сообщения и файлы удалятся у обоих.": "Are you sure you want to delete the whole chat? Messages and files will be deleted for both of you.",
+  "Удалить всё": "Delete all",
+  "Переписка удалена": "Chat cleared",
   "Выберите город или курорт Вьетнама — покажем людей оттуда": "Pick a city or resort in Vietnam — we'll show people from there",
   "Например, Нячанг, Муйне, Намбан": "For example, Nha Trang, Mui Ne, Nam Ban",
   "Верифицирован": "Verified",

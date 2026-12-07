@@ -198,6 +198,49 @@ def pin_message(conv_id: int, data: PinIn, user: User = Depends(current_user), d
     return {"pinned": message_preview(pinned)}
 
 
+def _drop_message(db: Session, conv: Conversation, m: Message) -> None:
+    """Удалить сообщение вместе с файлом (фото, видео, голосовое) и его превью."""
+    if m.media_path:
+        storage.delete_file(m.media_path)
+    if conv.pinned_message_id == m.id:
+        conv.pinned_message_id = None
+    db.delete(m)
+
+
+def _notify_both(conv: Conversation, payload: dict) -> None:
+    for uid in (conv.user_a_id, conv.user_b_id):
+        notify(uid, payload)
+
+
+@router.delete("/{conv_id}/messages/{message_id}")
+def delete_message(conv_id: int, message_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Удалить сообщение у обоих. Может любой участник диалога — и своё, и собеседника."""
+    conv = get_conversation(db, conv_id, user)
+    hit(f"msg-del:{user.id}", 120, 60)
+    m = _own_message(db, conv, message_id)
+    was_pinned = conv.pinned_message_id == m.id
+    _drop_message(db, conv, m)
+    db.commit()
+    _notify_both(conv, {"type": "message_delete", "conversation_id": conv.id, "message_id": message_id})
+    if was_pinned:
+        _notify_both(conv, {"type": "pin", "conversation_id": conv.id, "message": None})
+    return {"status": "deleted"}
+
+
+@router.delete("/{conv_id}/messages")
+def clear_chat(conv_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Очистить переписку у обоих: все сообщения и файлы. Пара и чат остаются."""
+    conv = get_conversation(db, conv_id, user)
+    hit(f"msg-clear:{user.id}", 10, 600)
+    rows = db.scalars(select(Message).where(Message.conversation_id == conv.id)).all()
+    for m in rows:
+        _drop_message(db, conv, m)
+    conv.pinned_message_id = None
+    db.commit()
+    _notify_both(conv, {"type": "chat_cleared", "conversation_id": conv.id})
+    return {"status": "cleared", "deleted": len(rows)}
+
+
 def _maybe_bot_reply(conv: Conversation, user: User, background: BackgroundTasks) -> None:
     other = conv.other(user.id)
     if other.is_bot and user.is_demo:
