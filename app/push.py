@@ -130,7 +130,7 @@ def _unread(user_id: int, conversation_id: int) -> int:
 
 def notify_message(recipient, sender_name: str, conversation_id: int, preview: str) -> None:
     """Новое сообщение: уведомляем, если человек сейчас не смотрит на COFI."""
-    if not away(recipient.id) or not can_notify(recipient):
+    if not getattr(recipient, "notify_messages", True) or not away(recipient.id) or not can_notify(recipient):
         return
     key = (recipient.id, conversation_id)
     now = time.time()
@@ -151,7 +151,7 @@ _last_reaction_notice: dict[tuple[int, int], float] = {}
 
 def notify_sticker(recipient, sender_name: str, conversation_id: int) -> None:
     """Стикер с Кофиком — отдельным понятным сообщением бота (без «kofik:…» в тексте)."""
-    if not away(recipient.id) or not can_notify(recipient):
+    if not getattr(recipient, "notify_messages", True) or not away(recipient.id) or not can_notify(recipient):
         return
     key = (recipient.id, conversation_id)
     now = time.time()
@@ -164,7 +164,7 @@ def notify_sticker(recipient, sender_name: str, conversation_id: int) -> None:
 
 def notify_reaction(recipient, sender_name: str, conversation_id: int, reaction: str, quote: str) -> None:
     """Кто-то поставил реакцию на ваше сообщение (не чаще раза в минуту на чат — чтобы не спамить)."""
-    if not away(recipient.id) or not can_notify(recipient):
+    if not getattr(recipient, "notify_messages", True) or not away(recipient.id) or not can_notify(recipient):
         return
     key = (recipient.id, conversation_id)
     now = time.time()
@@ -183,7 +183,7 @@ _last_like_notice: dict[int, float] = {}
 
 def notify_like(recipient, liker_name: str) -> None:
     """Вам поставили лайк (ещё без пары): зовём в «Отклики» — ответите взаимностью, будет пара."""
-    if not can_notify(recipient):
+    if not getattr(recipient, "notify_likes", True) or not can_notify(recipient):
         return
     now = time.time()
     with _lock:

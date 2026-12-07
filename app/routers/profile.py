@@ -48,6 +48,8 @@ class ProfileIn(BaseModel):
     interests: list[str] | None = None
     goals: list[str] | None = None
     tg_notifications: bool | None = None
+    notify_likes: bool | None = None
+    notify_messages: bool | None = None
     max_distance_km: int | None = None
     age_min: int | None = None
     age_max: int | None = None
@@ -179,6 +181,10 @@ def apply_profile(db: Session, user: User, data: ProfileIn, ip: str | None = Non
         user.goals = goals
     if data.tg_notifications is not None:
         user.tg_notifications = data.tg_notifications
+    if data.notify_likes is not None:
+        user.notify_likes = data.notify_likes
+    if data.notify_messages is not None:
+        user.notify_messages = data.notify_messages
     if data.hidden is not None:
         user.hidden = data.hidden
     if data.search_city is not None:

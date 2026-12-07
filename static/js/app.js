@@ -3102,7 +3102,13 @@ function renderSettings() {
         <span class="label">Показывать город в анкете<small>Другие увидят только название города, точное место — никогда</small></span></label>
       <button type="button" class="btn ghost" id="relocate">${icons.pin} Обновить геопозицию</button>
       ${me.telegram_linked ? `<label class="switch"><input type="checkbox" name="tgnotify" ${me.tg_notifications ? "checked" : ""}>
-        <span class="label">Уведомления в Telegram<small>${state.config.calls_enabled ? "Непрочитанные сообщения, пропущенные звонки и пары, когда вы не в приложении" : "Непрочитанные сообщения и пары, когда вы не в приложении"}</small></span></label>`
+        <span class="label">Уведомления в Telegram<small>${state.config.calls_enabled ? "Непрочитанные сообщения, пропущенные звонки и пары, когда вы не в приложении" : "Непрочитанные сообщения и пары, когда вы не в приложении"}</small></span></label>
+        <div class="notify-subs" ${me.tg_notifications ? "" : "hidden"}>
+          <label class="switch"><input type="checkbox" name="notifylikes" ${me.notify_likes ? "checked" : ""}>
+            <span class="label">О лайках<small>Включено — бот напишет, когда кто-то поставит вам лайк (не чаще раза в 10 минут). Выключено — лайки будут видны только в «Откликах»</small></span></label>
+          <label class="switch"><input type="checkbox" name="notifymsgs" ${me.notify_messages ? "checked" : ""}>
+            <span class="label">О сообщениях<small>Включено — бот напишет о новых сообщениях, стикерах и реакциях, когда вы не в приложении. Выключено — новые сообщения увидите, только открыв COFI</small></span></label>
+        </div>`
         : state.config.telegram_bot_username ? `<button type="button" class="btn ghost" id="tg-link">${icons.send} Подключить уведомления в Telegram</button>` : ""}
       <button class="btn block">Сохранить изменения</button>
     </form>
@@ -3211,6 +3217,18 @@ function renderSettings() {
       toast(hideBox.checked ? "Анкета скрыта из ленты" : "Анкета снова видна в ленте");
     } catch (ex) { hideBox.checked = !hideBox.checked; toast(ex.message, { error: true }); }
   };
+  // уведомления о лайках и сообщениях — сохраняются сразу
+  for (const [name, key, on, off] of [["notifylikes", "notify_likes", "Бот будет писать о лайках", "Бот не будет писать о лайках"],
+    ["notifymsgs", "notify_messages", "Бот будет писать о сообщениях", "Бот не будет писать о сообщениях"]]) {
+    const box = $(`[name=${name}]`, root);
+    if (box) box.onchange = async () => {
+      try {
+        state.me = await api.put("/api/profile", { [key]: box.checked });
+        toast(box.checked ? on : off);
+      } catch (ex) { box.checked = !box.checked; toast(ex.message, { error: true }); }
+    };
+  }
+  if (form.tgnotify) form.tgnotify.addEventListener("change", () => ($(".notify-subs", root).hidden = !form.tgnotify.checked));
   form.dist.oninput = () => ($("#dist-val", root).textContent = fmtKm(RADIUS_STEPS[form.dist.value]));
   if (form.agemin) {
     // ползунки не заходят друг за друга: «от» не больше «до»

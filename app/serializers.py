@@ -31,6 +31,8 @@ def own_profile(user: User) -> dict:
         "email": user.email,
         "email_verified": user.email_verified,
         "tg_notifications": user.tg_notifications,
+        "notify_likes": user.notify_likes,
+        "notify_messages": user.notify_messages,
         "telegram_linked": bool(user.telegram_id),
         "auth_provider": user.auth_provider,
         "telegram_username": user.telegram_username,

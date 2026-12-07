@@ -37,6 +37,8 @@ class User(Base):
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     email_notifications: Mapped[bool] = mapped_column(Boolean, default=True)
     tg_notifications: Mapped[bool] = mapped_column(Boolean, default=True)  # сообщения, пары и звонки через Telegram-бота
+    notify_likes: Mapped[bool] = mapped_column(Boolean, default=True)  # бот пишет о новых лайках
+    notify_messages: Mapped[bool] = mapped_column(Boolean, default=True)  # бот пишет о сообщениях, стикерах и реакциях
 
     # Вход через Telegram
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, index=True)
