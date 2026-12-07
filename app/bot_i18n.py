@@ -62,7 +62,11 @@ def remember(chat_id: int | None, code: str | None) -> None:
 
 def chat_lang(chat_id: int | None) -> str:
     """Язык, на котором писать в этот чат."""
-    if not chat_id or chat_id <= 0:
+    try:
+        chat_id = int(chat_id or 0)  # id группы из .env приходит строкой: «-100…»
+    except (TypeError, ValueError):
+        return "ru"  # @username канала или группы
+    if chat_id <= 0:
         return "ru"  # группы поддержки — для администрации, по-русски
     with _lock:
         if chat_id in _cache:

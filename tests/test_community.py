@@ -86,3 +86,23 @@ def test_anonymous_admin_gets_ids(monkeypatch):
     m["message"]["from"] = {"id": 1087968824, "is_bot": True, "username": "GroupAnonymousBot"}
     m["message"]["sender_chat"] = {"id": GROUP, "type": "supergroup"}
     assert "ID этой группы" in telegram_bot.handle_update(m)[0][1]["text"]
+
+
+def test_card_goes_through_real_api_with_string_group_id(monkeypatch):
+    """ID группы в .env — строка «-100…»: перевод сообщений бота не должен падать на сравнении строки с числом."""
+    import io
+    import json
+
+    sent = []
+
+    def urlopen(req, timeout=15):
+        sent.append((req.full_url.rsplit("/", 1)[1], json.loads(req.data)))
+        return io.BytesIO(json.dumps({"ok": True, "result": {"message_id": 9}}).encode())
+
+    monkeypatch.setattr(settings, "telegram_bot_token", "x")
+    monkeypatch.setattr(settings, "telegram_community_chat_id", str(GROUP))
+    monkeypatch.setattr(settings, "telegram_community_topic_id", "1192")
+    monkeypatch.setattr(telegram_bot.urllib.request, "urlopen", urlopen)
+    assert telegram_bot.post_community_card(pin=True) == 9
+    assert [m for m, _ in sent] == ["sendMessage", "pinChatMessage"]
+    assert sent[0][1]["message_thread_id"] == 1192 and sent[0][1]["chat_id"] == str(GROUP)
