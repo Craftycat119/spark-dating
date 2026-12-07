@@ -1,0 +1,1382 @@
+[
+{
+"name": "Хошимин",
+"vi": "Ho Chi Minh City",
+"latin": [
+"HCMC",
+"Ho Chi Minh City",
+"Hồ Chí Minh",
+"Saigon"
+],
+"ru": [
+"Сайгон",
+"Хо Ши Мин"
+],
+"lat": 10.823,
+"lon": 106.6296
+},
+{
+"name": "Ханой",
+"vi": "Hanoi",
+"latin": [
+"Hanoi",
+"Hà Nội"
+],
+"ru": [],
+"lat": 21.0285,
+"lon": 105.8542
+},
+{
+"name": "Дананг",
+"vi": "Da Nang",
+"latin": [
+"Da Nang",
+"Đà Nẵng"
+],
+"ru": [
+"Да Нанг"
+],
+"lat": 16.0678,
+"lon": 108.2208
+},
+{
+"name": "Нячанг",
+"vi": "Nha Trang",
+"latin": [
+"Nha Trang"
+],
+"ru": [
+"Ня Чанг"
+],
+"lat": 12.2451,
+"lon": 109.1943
+},
+{
+"name": "Хайфон",
+"vi": "Haiphong",
+"latin": [
+"Haiphong",
+"Hải Phòng"
+],
+"ru": [
+"Хайфонг"
+],
+"lat": 20.8648,
+"lon": 106.6834
+},
+{
+"name": "Кантхо",
+"vi": "Cần Thơ",
+"latin": [
+"Can Tho",
+"Cần Thơ"
+],
+"ru": [
+"Кан Тхо"
+],
+"lat": 10.0371,
+"lon": 105.7883
+},
+{
+"name": "Далат",
+"vi": "Đà Lạt",
+"latin": [
+"Da Lat",
+"Dalat",
+"Đà Lạt"
+],
+"ru": [
+"Да Лат"
+],
+"lat": 11.9404,
+"lon": 108.4583
+},
+{
+"name": "Муйне",
+"vi": "Mui Ne",
+"latin": [
+"Mui Ne",
+"Mũi Né"
+],
+"ru": [
+"Муй Не",
+"Муй Нэ",
+"Муйнэ",
+"Муне",
+"Мунь Э",
+"Мюйне"
+],
+"lat": 10.9331,
+"lon": 108.2833
+},
+{
+"name": "Фантхьет",
+"vi": "Phan Thiết",
+"latin": [
+"Phan Thiet",
+"Phan Thiết"
+],
+"ru": [
+"Фан Тьет",
+"Фантьет"
+],
+"lat": 10.9289,
+"lon": 108.1021
+},
+{
+"name": "Фукуок",
+"vi": "Dương Đông",
+"latin": [
+"Dương Đông",
+"Phu Quoc",
+"Phú Quốc"
+],
+"ru": [
+"Зыонгдонг",
+"Фу Куок"
+],
+"lat": 10.2172,
+"lon": 103.9593
+},
+{
+"name": "Хюэ",
+"vi": "Huế",
+"latin": [
+"Hue",
+"Huế"
+],
+"ru": [
+"Хуэ"
+],
+"lat": 16.4619,
+"lon": 107.5955
+},
+{
+"name": "Хойан",
+"vi": "Hội An",
+"latin": [
+"Hoi An",
+"Hội An"
+],
+"ru": [
+"Хой Ан"
+],
+"lat": 15.8801,
+"lon": 108.338
+},
+{
+"name": "Вунгтау",
+"vi": "Vũng Tàu",
+"latin": [
+"Vung Tau",
+"Vũng Tàu"
+],
+"ru": [
+"Вунг Тау"
+],
+"lat": 10.346,
+"lon": 107.0843
+},
+{
+"name": "Камрань",
+"vi": "Cam Ranh",
+"latin": [
+"Cam Ranh"
+],
+"ru": [],
+"lat": 11.9214,
+"lon": 109.1591
+},
+{
+"name": "Намбан",
+"vi": "Nam Ban",
+"latin": [
+"Nam Ban",
+"Nam Ban Lâm Hà"
+],
+"ru": [
+"Нам Бан"
+],
+"lat": 11.834,
+"lon": 108.333
+},
+{
+"name": "Сапа",
+"vi": "Sa Pa",
+"latin": [
+"Sa Pa",
+"Sapa"
+],
+"ru": [
+"Шапа"
+],
+"lat": 22.3402,
+"lon": 103.8441
+},
+{
+"name": "Халонг",
+"vi": "Hạ Long",
+"latin": [
+"Ha Long",
+"Hạ Long"
+],
+"ru": [
+"Ха Лонг"
+],
+"lat": 20.9517,
+"lon": 107.08
+},
+{
+"name": "Куинён",
+"vi": "Quy Nhơn",
+"latin": [
+"Qui Nhon",
+"Quy Nhon",
+"Quy Nhơn"
+],
+"ru": [
+"Куи Нён",
+"Куинон"
+],
+"lat": 13.7765,
+"lon": 109.2237
+},
+{
+"name": "Бьенхоа",
+"vi": "Biên Hòa",
+"latin": [
+"Bien Hoa",
+"Biên Hòa"
+],
+"ru": [
+"Биенхоа"
+],
+"lat": 10.9574,
+"lon": 106.8427
+},
+{
+"name": "Тхудык",
+"vi": "Thủ Đức",
+"latin": [
+"Thu Duc",
+"Thủ Đức"
+],
+"ru": [
+"Тху Дык"
+],
+"lat": 10.8486,
+"lon": 106.7721
+},
+{
+"name": "Ниньбинь",
+"vi": "Ninh Bình",
+"latin": [
+"Ninh Binh",
+"Ninh Bình"
+],
+"ru": [
+"Нинь Бинь"
+],
+"lat": 20.2506,
+"lon": 105.9745
+},
+{
+"name": "Тамкок",
+"vi": "Tam Cốc",
+"latin": [
+"Tam Coc",
+"Tam Cốc"
+],
+"ru": [
+"Там Кок"
+],
+"lat": 20.2153,
+"lon": 105.9372
+},
+{
+"name": "Фонгня",
+"vi": "Phong Nha",
+"latin": [
+"Phong Nha"
+],
+"ru": [
+"Фонг Ня"
+],
+"lat": 17.6101,
+"lon": 106.3101
+},
+{
+"name": "Кондао",
+"vi": "Côn Đảo",
+"latin": [
+"Con Dao",
+"Côn Sơn",
+"Côn Đảo"
+],
+"ru": [
+"Кон Дао"
+],
+"lat": 8.7029,
+"lon": 106.6489
+},
+{
+"name": "Катба",
+"vi": "Cát Bà",
+"latin": [
+"Cat Ba",
+"Cát Bà"
+],
+"ru": [
+"Кат Ба"
+],
+"lat": 20.7278,
+"lon": 107.0482
+},
+{
+"name": "Хотрам",
+"vi": "Hồ Tràm",
+"latin": [
+"Ho Tram",
+"Hồ Tràm"
+],
+"ru": [
+"Хо Трам",
+"Хо Чам"
+],
+"lat": 10.4867,
+"lon": 107.4197
+},
+{
+"name": "Лонгхай",
+"vi": "Long Hải",
+"latin": [
+"Long Hai",
+"Long Hải"
+],
+"ru": [
+"Лонг Хай"
+],
+"lat": 10.392,
+"lon": 107.237
+},
+{
+"name": "Кега",
+"vi": "Kê Gà",
+"latin": [
+"Ke Ga",
+"Kê Gà"
+],
+"ru": [
+"Ке Га"
+],
+"lat": 10.6992,
+"lon": 107.9958
+},
+{
+"name": "Лаги",
+"vi": "La Gi",
+"latin": [
+"La Gi",
+"Lagi"
+],
+"ru": [
+"Ла Зи",
+"Лазы"
+],
+"lat": 10.6599,
+"lon": 107.7721
+},
+{
+"name": "Ниньчы",
+"vi": "Ninh Chữ",
+"latin": [
+"Ninh Chu",
+"Ninh Chữ"
+],
+"ru": [
+"Нинь Чу"
+],
+"lat": 11.5967,
+"lon": 109.0397
+},
+{
+"name": "Фанранг",
+"vi": "Phan Rang-Tháp Chàm",
+"latin": [
+"Phan Rang",
+"Phan Rang-Tháp Chàm"
+],
+"ru": [
+"Фан Ранг",
+"Фанранг-Тхапчам"
+],
+"lat": 11.565,
+"lon": 108.9886
+},
+{
+"name": "Зоклет",
+"vi": "Dốc Lết",
+"latin": [
+"Doc Let",
+"Dốc Lết"
+],
+"ru": [
+"Док Лет",
+"Зок Лет"
+],
+"lat": 12.5267,
+"lon": 109.3436
+},
+{
+"name": "Ниньхоа",
+"vi": "Ninh Hòa",
+"latin": [
+"Ninh Hoa",
+"Ninh Hòa"
+],
+"ru": [],
+"lat": 12.4919,
+"lon": 109.1249
+},
+{
+"name": "Анток",
+"vi": "An Thới",
+"latin": [
+"An Thoi",
+"An Thới"
+],
+"ru": [
+"Ан Тхой"
+],
+"lat": 10.0191,
+"lon": 104.015
+},
+{
+"name": "Баолок",
+"vi": "Bảo Lộc",
+"latin": [
+"Bao Loc",
+"Bảo Lộc"
+],
+"ru": [
+"Бао Лок"
+],
+"lat": 11.548,
+"lon": 107.8077
+},
+{
+"name": "Буонматхуот",
+"vi": "Buôn Ma Thuột",
+"latin": [
+"Buon Ma Thuot",
+"Buôn Ma Thuột"
+],
+"ru": [
+"Банметхуот",
+"Буон Ма Тхуот"
+],
+"lat": 12.6667,
+"lon": 108.05
+},
+{
+"name": "Плейку",
+"vi": "Pleiku",
+"latin": [
+"Pleiku"
+],
+"ru": [],
+"lat": 13.9833,
+"lon": 108.0
+},
+{
+"name": "Контум",
+"vi": "Kon Tum",
+"latin": [
+"Kon Tum"
+],
+"ru": [
+"Кон Тум"
+],
+"lat": 14.3545,
+"lon": 108.0076
+},
+{
+"name": "Зянгиа",
+"vi": "Gia Nghĩa",
+"latin": [
+"Gia Nghia",
+"Gia Nghĩa"
+],
+"ru": [],
+"lat": 12.0042,
+"lon": 107.6907
+},
+{
+"name": "Туихоа",
+"vi": "Tuy Hòa",
+"latin": [
+"Tuy Hoa",
+"Tuy Hòa"
+],
+"ru": [
+"Туй Хоа"
+],
+"lat": 13.0955,
+"lon": 109.3209
+},
+{
+"name": "Куангнгай",
+"vi": "Quảng Ngãi",
+"latin": [
+"Quang Ngai",
+"Quảng Ngãi"
+],
+"ru": [],
+"lat": 15.1205,
+"lon": 108.7923
+},
+{
+"name": "Лишон",
+"vi": "Lý Sơn",
+"latin": [
+"Ly Son",
+"Lý Sơn"
+],
+"ru": [
+"Ли Сон"
+],
+"lat": 15.372,
+"lon": 109.1189
+},
+{
+"name": "Тамки",
+"vi": "Tam Kỳ",
+"latin": [
+"Tam Ky",
+"Tam Kỳ"
+],
+"ru": [],
+"lat": 15.5736,
+"lon": 108.474
+},
+{
+"name": "Донгха",
+"vi": "Đông Hà",
+"latin": [
+"Dong Ha",
+"Ðông Hà",
+"Đông Hà"
+],
+"ru": [],
+"lat": 16.8163,
+"lon": 107.1003
+},
+{
+"name": "Донгхой",
+"vi": "Đồng Hới",
+"latin": [
+"Dong Hoi",
+"Đồng Hới"
+],
+"ru": [],
+"lat": 17.4688,
+"lon": 106.6223
+},
+{
+"name": "Хатинь",
+"vi": "Hà Tĩnh",
+"latin": [
+"Ha Tinh",
+"Hà Tĩnh"
+],
+"ru": [],
+"lat": 18.3428,
+"lon": 105.9057
+},
+{
+"name": "Винь",
+"vi": "Vinh",
+"latin": [
+"Vinh"
+],
+"ru": [],
+"lat": 18.6734,
+"lon": 105.6923
+},
+{
+"name": "Кыало",
+"vi": "Cửa Lò",
+"latin": [
+"Cua Lo",
+"Cửa Lò"
+],
+"ru": [
+"Куа Ло"
+],
+"lat": 18.8167,
+"lon": 105.7167
+},
+{
+"name": "Тханьхоа",
+"vi": "Thanh Hóa",
+"latin": [
+"Thanh Hoa",
+"Thanh Hóa"
+],
+"ru": [],
+"lat": 19.8067,
+"lon": 105.7852
+},
+{
+"name": "Шамшон",
+"vi": "Sầm Sơn",
+"latin": [
+"Sam Son",
+"Sầm Sơn"
+],
+"ru": [
+"Сам Сон"
+],
+"lat": 19.7333,
+"lon": 105.9
+},
+{
+"name": "Тамдиеп",
+"vi": "Tam Điệp",
+"latin": [
+"Tam Diep",
+"Tam Điệp"
+],
+"ru": [],
+"lat": 20.1544,
+"lon": 105.9167
+},
+{
+"name": "Намдинь",
+"vi": "Nam Định",
+"latin": [
+"Nam Dinh",
+"Nam Định"
+],
+"ru": [],
+"lat": 20.42,
+"lon": 106.1683
+},
+{
+"name": "Тхайбинь",
+"vi": "Thái Bình",
+"latin": [
+"Thai Binh",
+"Thái Bình"
+],
+"ru": [],
+"lat": 20.45,
+"lon": 106.34
+},
+{
+"name": "Фули",
+"vi": "Phủ Lý",
+"latin": [
+"Phu Ly",
+"Phủ Lý"
+],
+"ru": [],
+"lat": 20.5453,
+"lon": 105.9122
+},
+{
+"name": "Хынгиен",
+"vi": "Hưng Yên",
+"latin": [
+"Hung Yen",
+"Hưng Yên"
+],
+"ru": [],
+"lat": 20.6464,
+"lon": 106.0511
+},
+{
+"name": "Хайзыонг",
+"vi": "Hải Dương",
+"latin": [
+"Hai Duong",
+"Hải Dương"
+],
+"ru": [],
+"lat": 20.941,
+"lon": 106.333
+},
+{
+"name": "Тилинь",
+"vi": "Chí Linh",
+"latin": [
+"Chi Linh",
+"Chí Linh"
+],
+"ru": [],
+"lat": 21.0667,
+"lon": 106.3167
+},
+{
+"name": "Бакнинь",
+"vi": "Bắc Ninh",
+"latin": [
+"Bac Ninh",
+"Bắc Ninh"
+],
+"ru": [],
+"lat": 21.1861,
+"lon": 106.0763
+},
+{
+"name": "Тышон",
+"vi": "Từ Sơn",
+"latin": [
+"Tu Son",
+"Từ Sơn"
+],
+"ru": [],
+"lat": 21.1,
+"lon": 105.9667
+},
+{
+"name": "Бакзянг",
+"vi": "Bắc Giang",
+"latin": [
+"Bac Giang",
+"Bắc Giang"
+],
+"ru": [],
+"lat": 21.2731,
+"lon": 106.1946
+},
+{
+"name": "Виньиен",
+"vi": "Vĩnh Yên",
+"latin": [
+"Vinh Yen",
+"Vĩnh Yên"
+],
+"ru": [],
+"lat": 21.3089,
+"lon": 105.6049
+},
+{
+"name": "Фукиен",
+"vi": "Phúc Yên",
+"latin": [
+"Phuc Yen",
+"Phúc Yên"
+],
+"ru": [],
+"lat": 21.237,
+"lon": 105.7048
+},
+{
+"name": "Тамдао",
+"vi": "Tam Đảo",
+"latin": [
+"Tam Dao",
+"Tam Đảo"
+],
+"ru": [],
+"lat": 21.3932,
+"lon": 105.6144
+},
+{
+"name": "Вьетчи",
+"vi": "Việt Trì",
+"latin": [
+"Viet Tri",
+"Việt Trì"
+],
+"ru": [],
+"lat": 21.3227,
+"lon": 105.402
+},
+{
+"name": "Тхайнгуен",
+"vi": "Thái Nguyên",
+"latin": [
+"Thai Nguyen",
+"Thái Nguyên"
+],
+"ru": [],
+"lat": 21.5942,
+"lon": 105.8482
+},
+{
+"name": "Шонгконг",
+"vi": "Sông Công",
+"latin": [
+"Song Cong",
+"Sông Công"
+],
+"ru": [],
+"lat": 21.4833,
+"lon": 105.85
+},
+{
+"name": "Фоиен",
+"vi": "Phổ Yên",
+"latin": [
+"Pho Yen",
+"Phổ Yên"
+],
+"ru": [],
+"lat": 21.4198,
+"lon": 105.8899
+},
+{
+"name": "Хоабинь",
+"vi": "Hòa Bình",
+"latin": [
+"Hoa Binh",
+"Hòa Bình"
+],
+"ru": [],
+"lat": 20.8133,
+"lon": 105.3383
+},
+{
+"name": "Майтяу",
+"vi": "Mai Châu",
+"latin": [
+"Mai Chau",
+"Mai Châu"
+],
+"ru": [
+"Май Чау"
+],
+"lat": 20.6573,
+"lon": 105.0836
+},
+{
+"name": "Шонла",
+"vi": "Sơn La",
+"latin": [
+"Son La",
+"Sơn La"
+],
+"ru": [
+"Сон Ла"
+],
+"lat": 21.3256,
+"lon": 103.9188
+},
+{
+"name": "Дьенбьенфу",
+"vi": "Điện Biên Phủ",
+"latin": [
+"Dien Bien Phu",
+"Điện Biên Phủ"
+],
+"ru": [
+"Дьен Бьен Фу"
+],
+"lat": 21.386,
+"lon": 103.023
+},
+{
+"name": "Лайтяу",
+"vi": "Lai Châu",
+"latin": [
+"Lai Chau",
+"Lai Châu"
+],
+"ru": [],
+"lat": 22.3964,
+"lon": 103.4582
+},
+{
+"name": "Лаокай",
+"vi": "Lào Cai",
+"latin": [
+"Lao Cai",
+"Lào Cai"
+],
+"ru": [
+"Лао Кай"
+],
+"lat": 22.4856,
+"lon": 103.9707
+},
+{
+"name": "Бакха",
+"vi": "Bắc Hà",
+"latin": [
+"Bac Ha",
+"Bắc Hà"
+],
+"ru": [],
+"lat": 22.5391,
+"lon": 104.293
+},
+{
+"name": "Иенбай",
+"vi": "Yên Bái",
+"latin": [
+"Yen Bai",
+"Yên Bái"
+],
+"ru": [],
+"lat": 21.7229,
+"lon": 104.9113
+},
+{
+"name": "Хазянг",
+"vi": "Hà Giang",
+"latin": [
+"Ha Giang",
+"Hà Giang"
+],
+"ru": [
+"Ха Зянг"
+],
+"lat": 22.8233,
+"lon": 104.9836
+},
+{
+"name": "Донгван",
+"vi": "Đồng Văn",
+"latin": [
+"Dong Van",
+"Đồng Văn"
+],
+"ru": [],
+"lat": 23.2786,
+"lon": 105.3631
+},
+{
+"name": "Туенкуанг",
+"vi": "Tuyên Quang",
+"latin": [
+"Tuyen Quang",
+"Tuyên Quang"
+],
+"ru": [],
+"lat": 21.8236,
+"lon": 105.2142
+},
+{
+"name": "Каобанг",
+"vi": "Cao Bằng",
+"latin": [
+"Cao Bang",
+"Cao Bằng"
+],
+"ru": [],
+"lat": 22.6657,
+"lon": 106.2579
+},
+{
+"name": "Бакан",
+"vi": "Bắc Kạn",
+"latin": [
+"Bac Kan",
+"Bắc Kạn"
+],
+"ru": [],
+"lat": 22.147,
+"lon": 105.8348
+},
+{
+"name": "Лангшон",
+"vi": "Lạng Sơn",
+"latin": [
+"Lang Son",
+"Lạng Sơn"
+],
+"ru": [
+"Ланг Сон"
+],
+"lat": 21.8526,
+"lon": 106.761
+},
+{
+"name": "Камфа",
+"vi": "Cẩm Phả",
+"latin": [
+"Cam Pha",
+"Cẩm Phả"
+],
+"ru": [],
+"lat": 21.01,
+"lon": 107.2734
+},
+{
+"name": "Уонгби",
+"vi": "Uông Bí",
+"latin": [
+"Thành Phố Uông Bí",
+"Uong Bi",
+"Uông Bí"
+],
+"ru": [],
+"lat": 21.0343,
+"lon": 106.7705
+},
+{
+"name": "Донгчиеу",
+"vi": "Đông Triều",
+"latin": [
+"Dong Trieu",
+"Thị Trấn Đông Triều",
+"Đông Triều"
+],
+"ru": [],
+"lat": 21.0824,
+"lon": 106.5138
+},
+{
+"name": "Монгкай",
+"vi": "Móng Cái",
+"latin": [
+"Mong Cai",
+"Móng Cái"
+],
+"ru": [],
+"lat": 21.5247,
+"lon": 107.9662
+},
+{
+"name": "Вандон",
+"vi": "Vân Đồn",
+"latin": [
+"Cái Rồng",
+"Van Don",
+"Vân Đồn"
+],
+"ru": [],
+"lat": 21.07,
+"lon": 107.42
+},
+{
+"name": "Тэйнинь",
+"vi": "Tây Ninh",
+"latin": [
+"Tay Ninh",
+"Tây Ninh"
+],
+"ru": [],
+"lat": 11.31,
+"lon": 106.0983
+},
+{
+"name": "Донгшоай",
+"vi": "Đồng Xoài",
+"latin": [
+"Dong Xoai",
+"Đồng Xoài"
+],
+"ru": [],
+"lat": 11.535,
+"lon": 106.8832
+},
+{
+"name": "Тхузаумот",
+"vi": "Thủ Dầu Một",
+"latin": [
+"Thu Dau Mot",
+"Thủ Dầu Một"
+],
+"ru": [
+"Тху Зау Мот"
+],
+"lat": 10.9804,
+"lon": 106.6519
+},
+{
+"name": "Тхуанан",
+"vi": "Thuận An",
+"latin": [
+"Thuan An",
+"Thuận An"
+],
+"ru": [],
+"lat": 10.9239,
+"lon": 106.7143
+},
+{
+"name": "Зиан",
+"vi": "Dĩ An",
+"latin": [
+"Di An",
+"Dĩ An"
+],
+"ru": [],
+"lat": 10.9068,
+"lon": 106.7694
+},
+{
+"name": "Тануен",
+"vi": "Tân Uyên",
+"latin": [
+"Tan Uyen",
+"Tân Uyên"
+],
+"ru": [],
+"lat": 11.0842,
+"lon": 106.7883
+},
+{
+"name": "Бенкат",
+"vi": "Bến Cát",
+"latin": [
+"Ben Cat",
+"Bến Cát"
+],
+"ru": [],
+"lat": 11.15,
+"lon": 106.6
+},
+{
+"name": "Лонгкхань",
+"vi": "Long Khánh",
+"latin": [
+"Long Khanh",
+"Long Khánh"
+],
+"ru": [],
+"lat": 10.9266,
+"lon": 107.2478
+},
+{
+"name": "Бариа",
+"vi": "Bà Rịa",
+"latin": [
+"Ba Ria",
+"Bà Rịa",
+"Thành Phố Bà Rịa"
+],
+"ru": [],
+"lat": 10.4963,
+"lon": 107.1685
+},
+{
+"name": "Фуми",
+"vi": "Phú Mỹ",
+"latin": [
+"Phu My",
+"Phú Mỹ"
+],
+"ru": [],
+"lat": 10.6333,
+"lon": 107.0667
+},
+{
+"name": "Танан",
+"vi": "Tân An",
+"latin": [
+"Tan An",
+"Tân An"
+],
+"ru": [],
+"lat": 10.5359,
+"lon": 106.4137
+},
+{
+"name": "Мито",
+"vi": "Mỹ Tho",
+"latin": [
+"My Tho",
+"Mỹ Tho"
+],
+"ru": [
+"Ми Тхо"
+],
+"lat": 10.36,
+"lon": 106.36
+},
+{
+"name": "Гоконг",
+"vi": "Gò Công",
+"latin": [
+"Go Cong",
+"Gò Công"
+],
+"ru": [],
+"lat": 10.3667,
+"lon": 106.6667
+},
+{
+"name": "Бенче",
+"vi": "Bến Tre",
+"latin": [
+"Ben Tre",
+"Bến Tre"
+],
+"ru": [
+"Бен Тре"
+],
+"lat": 10.2415,
+"lon": 106.3758
+},
+{
+"name": "Чавинь",
+"vi": "Trà Vinh",
+"latin": [
+"Tra Vinh",
+"Trà Vinh"
+],
+"ru": [],
+"lat": 9.9472,
+"lon": 106.3423
+},
+{
+"name": "Виньлонг",
+"vi": "Vĩnh Long",
+"latin": [
+"Vinh Long",
+"Vĩnh Long"
+],
+"ru": [],
+"lat": 10.2537,
+"lon": 105.9722
+},
+{
+"name": "Каолань",
+"vi": "Cao Lãnh",
+"latin": [
+"Cao Lanh",
+"Cao Lãnh"
+],
+"ru": [],
+"lat": 10.4602,
+"lon": 105.6329
+},
+{
+"name": "Шадек",
+"vi": "Sa Đéc",
+"latin": [
+"Sa Dec",
+"Sa Đéc"
+],
+"ru": [
+"Са Дек"
+],
+"lat": 10.2909,
+"lon": 105.7563
+},
+{
+"name": "Хонгнгы",
+"vi": "Hồng Ngự",
+"latin": [
+"Hong Ngu",
+"Hồng Ngự"
+],
+"ru": [],
+"lat": 10.8,
+"lon": 105.35
+},
+{
+"name": "Лонгсуйен",
+"vi": "Long Xuyên",
+"latin": [
+"Long Xuyen",
+"Long Xuyên"
+],
+"ru": [],
+"lat": 10.3864,
+"lon": 105.4352
+},
+{
+"name": "Тяудок",
+"vi": "Châu Đốc",
+"latin": [
+"Chau Doc",
+"Châu Đốc"
+],
+"ru": [
+"Чау Док"
+],
+"lat": 10.7,
+"lon": 105.1167
+},
+{
+"name": "Ратьзя",
+"vi": "Rạch Giá",
+"latin": [
+"Rach Gia",
+"Rạch Giá"
+],
+"ru": [
+"Ракзя",
+"Рач Зя"
+],
+"lat": 10.0124,
+"lon": 105.0809
+},
+{
+"name": "Хатьен",
+"vi": "Hà Tiên",
+"latin": [
+"Ha Tien",
+"Hà Tiên"
+],
+"ru": [
+"Ха Тиен"
+],
+"lat": 10.3831,
+"lon": 104.4875
+},
+{
+"name": "Витхань",
+"vi": "Vị Thanh",
+"latin": [
+"Vi Thanh",
+"Vị Thanh"
+],
+"ru": [],
+"lat": 9.7845,
+"lon": 105.4701
+},
+{
+"name": "Нгабай",
+"vi": "Ngã Bảy",
+"latin": [
+"Nga Bay",
+"Ngã Bảy"
+],
+"ru": [],
+"lat": 9.8137,
+"lon": 105.821
+},
+{
+"name": "Шокчанг",
+"vi": "Sóc Trăng",
+"latin": [
+"Soc Trang",
+"Sóc Trăng"
+],
+"ru": [
+"Сокчанг"
+],
+"lat": 9.5999,
+"lon": 105.9719
+},
+{
+"name": "Бакльеу",
+"vi": "Bạc Liêu",
+"latin": [
+"Bac Lieu",
+"Bạc Liêu"
+],
+"ru": [],
+"lat": 9.2941,
+"lon": 105.7278
+},
+{
+"name": "Камау",
+"vi": "Cà Mau",
+"latin": [
+"Ca Mau",
+"Cà Mau"
+],
+"ru": [
+"Ка Мау"
+],
+"lat": 9.1768,
+"lon": 105.1524
+}
+]
