@@ -26,7 +26,7 @@ def test_bot_advertises_cofi_in_its_topic_only(monkeypatch):
     card = calls[0][1]
     assert card["message_thread_id"] == TOPIC and "знакомства и дружба" in card["text"]
     urls = [b["url"] for row in card["reply_markup"]["inline_keyboard"] for b in row]
-    assert urls == ["https://t.me/cofi_bot?startapp=community", "https://t.me/cofi_bot?start=community", "https://cofilove.com"]
+    assert urls == ["https://t.me/cofi_bot?startapp=community"]  # одна кнопка — видна в плашке закрепа
     assert telegram_bot.handle_update(_msg("/cofi")) == []  # сразу ещё раз — не спамим
     telegram_bot._community_last.clear()
     assert telegram_bot.handle_update(_msg("/cofi", topic=7)) == []  # чужая тема — молчим

@@ -1235,7 +1235,7 @@ async function loadFeedAds() {
   });
 }
 
-// Сообщество COFI в Telegram: карточка с кнопками «Открыть COFI», «Написать боту», «Сайт»
+// Сообщество COFI в Telegram: карточка с одной кнопкой «Открыть COFI» (видна в плашке закрепа)
 async function loadCommunity() {
   const form = $("form", view);
   if (!form || $("[data-community]", view)) return;
@@ -1252,7 +1252,7 @@ async function loadCommunity() {
   }
   box.innerHTML = `<h2 style="margin:0">Сообщество в Telegram</h2>
     <p class="muted small">Группа ${esc(c.chat_id)}${c.topic_id ? `, тема ${esc(c.topic_id)}` : ""}. В теме участники могут написать <code>/cofi</code> —
-    бот пришлёт карточку с кнопками «Открыть COFI», «Написать боту» и «Сайт» (не чаще раза в 5 минут).</p>
+    бот пришлёт карточку с кнопкой «Открыть COFI» (не чаще раза в 5 минут). Кнопка одна — поэтому она видна прямо в плашке закрепа.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <button class="btn" data-post>Опубликовать карточку</button>
       <button class="btn quiet" data-post-pin>Опубликовать и закрепить</button>

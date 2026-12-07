@@ -292,14 +292,14 @@ def is_community(chat_id) -> bool:
 
 
 def community_card(chat_id, topic: int | None = None) -> dict:
-    """Карточка COFI для сообщества: в группах кнопки мини-приложения работают только ссылкой t.me/<бот>?startapp."""
+    """Карточка COFI для сообщества: в группах кнопки мини-приложения работают только ссылкой t.me/<бот>?startapp.
+    Кнопка ровно одна: тогда Telegram показывает её прямо в плашке закреплённого сообщения."""
     bot = (bot_username() or settings.telegram_bot_username).lstrip("@")
     rows = []
     if bot:
         rows.append([{"text": "🚀 Открыть COFI", "url": f"https://t.me/{bot}?startapp=community"}])
-        rows.append([{"text": "💬 Написать боту", "url": f"https://t.me/{bot}?start=community"}])
-    if settings.base_url.startswith("https://"):
-        rows.append([{"text": f"🌐 {settings.base_url.removeprefix('https://').rstrip('/')}", "url": settings.base_url}])
+    elif settings.base_url.startswith("https://"):
+        rows.append([{"text": "🚀 Открыть COFI", "url": settings.base_url}])
     out = {"chat_id": chat_id, "text": COMMUNITY_TEXT, "reply_markup": {"inline_keyboard": rows}}
     if topic and topic != GENERAL_TOPIC:  # в общую тему пишут без номера темы
         out["message_thread_id"] = topic
