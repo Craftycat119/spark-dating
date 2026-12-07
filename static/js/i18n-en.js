@@ -18,6 +18,8 @@ export const EN = {
   // ---- добавлено: опрос, ошибки, подсказки ----
   "Кофик": "Kofik",
   "Гостевой просмотр объявлений о питомцах": "Guest view of pet listings",
+  "Значок «Верифицирован» — человек прошёл проверку лица камерой и на фото именно он. Без проверки у анкеты значок «Не верифицирован».": "A “Verified” badge means the person passed the camera face check and the photo is really them. Without the check the profile shows “Not verified”.",
+  "Кнопка на экране входа: почта и пароль не нужны, останется указать дату рождения и добавить фото.": "A button on the sign-in screen: no email or password needed, just enter your date of birth and add a photo.",
   "О лайках": "About likes",
   "О сообщениях": "About messages",
   "Включено — бот напишет, когда кто-то поставит вам лайк (не чаще раза в 10 минут). Выключено — лайки будут видны только в «Откликах»": "On — the bot will message you when someone likes you (at most once every 10 minutes). Off — you'll see likes only in “Likes”",
@@ -674,7 +676,6 @@ export const EN = {
   "Подбор по интересам": "Matching by interests",
   "Сначала вы видите людей с наибольшим совпадением, при равенстве ближайших. Интересы меняются в профиле.": "You see the best matches first, then the closest ones. Edit your interests in your profile.",
   "Настоящие люди": "Real people",
-  "Главное фото каждого проверено сканером лица: человек на камере совпадает с фото.": "Everyone's main photo is checked with a face scan: the person on camera matches the photo.",
   "Открыть демо без регистрации": "Open the demo", "К анкетам": "To profiles", "Ролик с примерами жестов": "Gesture examples video",
   "Смотреть ролик": "Play video", "Плёнка, бег по набережной и пуровер по субботам.": "Film cameras, riverside runs and pour-over on Saturdays.",
   "Зал, рэп и ночной город.": "Gym, rap and the city at night.", "Рисую обложки для релизов и смотрю аниме без стыда.": "I draw album covers and watch anime unapologetically.",
@@ -753,8 +754,6 @@ export const EN = {
     "Profile, then Support: help, complaints and ideas. Every profile has Report profile. An operator replies right in the chat.",
   "Для рекламодателей: ссылка на экране входа и в профиле. Помощник отвечает про форматы, цены и аудиторию, аккаунт не нужен.":
     "For advertisers: a link on the sign-in screen and in your profile. The assistant covers formats, prices and audience, no account needed.",
-  "Кнопка на экране входа: почта и пароль не нужны, останется указать дату рождения и подтвердить фото.":
-    "A button on the sign-in screen: no email or password, you'll just add your date of birth and verify your photo.",
   "Язык и тема": "Language and theme",
   "Русский, українська или English, тёмная или светлая тема: в профиле. На экране входа есть кнопки языка и смены темы.": "Русский, Українська or English, dark or light theme: in your profile. The sign-in screen has language and theme buttons.",
   "Подтвердите вход в Telegram": "Confirm sign-in in Telegram",
