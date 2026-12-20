@@ -26,7 +26,8 @@ QUESTIONS = [
     "Мой скрытый талант…",
     "На первой встрече хочу узнать…",
 ]
-MAX_PROMPTS = 3
+MAX_PROMPTS = 5
+QUESTION_MAX = 80  # свой вопрос — не длиннее
 ANSWER_MAX = 200
 COMMENT_MAX = 300
 
@@ -41,19 +42,23 @@ def prompts_of(user: User) -> list[dict]:
         rows = json.loads(getattr(user, "prompts_json", None) or "[]")
     except ValueError:
         return []
-    return [r for r in rows if isinstance(r, dict) and r.get("q") in QUESTIONS and r.get("a")][:MAX_PROMPTS]
+    return [r for r in rows if isinstance(r, dict) and r.get("q") and r.get("a")][:MAX_PROMPTS]
 
 
 def clean_prompts(rows: list) -> list[dict]:
-    """Проверить ответы из анкеты: вопросы только из списка, без повторов, ответ не пустой. Ошибка — ValueError."""
+    """Проверить ответы из анкеты: вопрос из списка или свой, без повторов, ответ не пустой. Ошибка — ValueError."""
     out, seen = [], set()
     for r in rows or []:
-        q = str((r or {}).get("q") or "").strip()
+        q = " ".join(str((r or {}).get("q") or "").split())
         a = " ".join(str((r or {}).get("a") or "").split())
         if not a:
             continue
-        if q not in QUESTIONS:
-            raise ValueError("Выберите вопрос из списка")
+        if not q:
+            raise ValueError("Выберите вопрос из списка или напишите свой")
+        if q not in QUESTIONS and len(q) > QUESTION_MAX:
+            raise ValueError(f"Вопрос — не длиннее {QUESTION_MAX} символов")
+        if q not in QUESTIONS and len(q) < 3:
+            raise ValueError("Вопрос слишком короткий")
         if q in seen:
             raise ValueError("Этот вопрос уже выбран")
         if len(a) > ANSWER_MAX:
@@ -61,7 +66,7 @@ def clean_prompts(rows: list) -> list[dict]:
         seen.add(q)
         out.append({"q": q, "a": a})
     if len(out) > MAX_PROMPTS:
-        raise ValueError(f"Можно ответить максимум на {MAX_PROMPTS} вопроса")
+        raise ValueError(f"Можно добавить не больше {MAX_PROMPTS} вопросов")
     return out
 
 

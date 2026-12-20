@@ -1657,6 +1657,7 @@ async function renderFeed() {
       <div class="bw undo-wrap"><button class="undo" aria-label="Вернуть" disabled>${icons.undo}</button><span class="undo-label">Вернуть</span></div>
       <div class="bw"><button class="skip" aria-label="Дальше">${icons.x}</button><span>Дальше</span></div>
       <div class="bw ad-go-wrap" hidden><button class="ad-go"></button><span>Реклама</span></div>
+      <div class="bw comment-wrap"><button class="comment-like" aria-label="Лайк с комментарием">${icons.chat}</button><span>С текстом</span></div>
       <div class="bw"><button class="like" aria-label="${teenLike()}">${icons.heart}</button><span>${teenLike()}</span></div>
     </div>`, { cls: "feed" });
   const deck = $(".deck", root);
@@ -1735,6 +1736,7 @@ async function renderFeed() {
     hint.hidden = true;
     $(".undo-wrap", btns).hidden = true;
     $(".like", btns).closest(".bw").hidden = true;
+    $(".comment-wrap", btns).hidden = true;
     // кнопка перехода по ссылке рекламы — закреплена внизу рядом с «Дальше», раскрывать рекламу не нужно
     root.classList.add("ad-mode");
     const goWrap = $(".ad-go-wrap", btns);
@@ -1763,6 +1765,7 @@ async function renderFeed() {
     sinceAd = 0;
     $(".undo-wrap", btns).hidden = false;
     $(".like", btns).closest(".bw").hidden = false;
+    $(".comment-wrap", btns).hidden = false;
     $(".ad-go-wrap", btns).hidden = true;
     root.classList.remove("ad-mode");
     draw();
@@ -1863,6 +1866,12 @@ async function renderFeed() {
 
   $(".skip", btns).onclick = () => (adShown ? closeAd() : decide(false));
   $(".like", btns).onclick = () => decide(true);
+  $(".comment-like", btns).onclick = async () => {
+    const c = cards[0];
+    if (!c || busy || !thread || adShown) return;
+    const comment = await askComment(c);
+    if (comment && cards[0] === c) decide(true, { comment });
+  };
 
   // Свайп по нитке с интересами: вниз — нравится, вверх — дальше.
   // Остальная часть экрана (и фото) прокручивается пальцем как обычно и на анкету не отвечает.
@@ -3227,8 +3236,9 @@ function renderSettings() {
 
     ${step == null ? `<div class="section stack" data-prompts-box>
       <h3>Вопросы в анкете</h3>
-      <p class="hint" style="margin-top:-6px">Ответьте на 1–3 вопроса. На ответ можно поставить лайк с комментарием — так проще начать разговор</p>
+      <p class="hint" style="margin-top:-6px">Добавьте до 5 вопросов — из списка или свои — и ответьте на них. На ответ можно поставить лайк с комментарием — так проще начать разговор</p>
       <div class="prompt-edit-list"></div>
+      <button type="button" class="btn ghost" data-add-prompt>${icons.plus} Добавить вопрос</button>
       <button type="button" class="btn" data-save-prompts>Сохранить ответы</button>
     </div>
 
@@ -3397,22 +3407,48 @@ function renderSettings() {
   const promptsBox = $("[data-prompts-box]", root);
   if (promptsBox) {
     const listEl = $(".prompt-edit-list", promptsBox);
-    let questions = [];
-    const slot = (x = {}) => `<div class="prompt-edit">
-        <select class="input" data-q><option value="">— выберите вопрос —</option>${questions.map((q) =>
-          `<option value="${esc(q)}" ${q === x.q ? "selected" : ""}>${esc(q)}</option>`).join("")}</select>
-        <textarea class="input" data-a maxlength="200" rows="2" placeholder="Ваш ответ">${esc(x.a || "")}</textarea></div>`;
+    const addBtn = $("[data-add-prompt]", promptsBox);
+    let questions = [], maxQ = 5, qMax = 80;
+    const OWN = "__own";
+    const slot = (x = {}) => {
+      const own = !!x.q && !questions.includes(x.q);
+      const el = h(`<div class="prompt-edit">
+        <div class="row" style="gap:8px">
+          <select class="input" data-q style="flex:1;min-width:0"><option value="">— выберите вопрос —</option>${questions.map((q) =>
+            `<option value="${esc(q)}" ${q === x.q ? "selected" : ""}>${esc(q)}</option>`).join("")}
+            <option value="${OWN}" ${own ? "selected" : ""}>✏️ Свой вопрос</option></select>
+          <button type="button" class="icon-btn" data-del aria-label="Убрать вопрос">${icons.x}</button>
+        </div>
+        <input class="input" data-own maxlength="${qMax}" placeholder="Напишите свой вопрос, например: «Чай или кофе?»" value="${own ? esc(x.q) : ""}" ${own ? "" : "hidden"}>
+        <textarea class="input" data-a maxlength="200" rows="2" placeholder="Ваш ответ">${esc(x.a || "")}</textarea></div>`);
+      const sel = $("[data-q]", el), ownIn = $("[data-own]", el);
+      sel.onchange = () => { ownIn.hidden = sel.value !== OWN; if (!ownIn.hidden) ownIn.focus(); };
+      $("[data-del]", el).onclick = () => { el.remove(); syncAdd(); };
+      return el;
+    };
+    const syncAdd = () => { addBtn.hidden = $$(".prompt-edit", listEl).length >= maxQ; };
+    addBtn.onclick = () => {
+      const el = slot();
+      listEl.append(el);
+      syncAdd();
+      $("[data-q]", el).focus();
+    };
     api.get("/api/profile/questions").then((r) => {
       questions = r.questions;
+      maxQ = r.max || maxQ;
+      qMax = r.question_max || qMax;
       const mine = me.prompts || [];
-      listEl.innerHTML = [0, 1, 2].map((i) => slot(mine[i])).join("");
+      listEl.replaceChildren(...(mine.length ? mine : [{}]).map((x) => slot(x)));
+      syncAdd();
     }).catch(() => promptsBox.remove());
     $("[data-save-prompts]", promptsBox).onclick = async () => {
-      const prompts = $$(".prompt-edit", listEl).map((r) => ({ q: $("[data-q]", r).value, a: $("[data-a]", r).value.trim() }))
-        .filter((x) => x.a || x.q);
-      if (prompts.some((x) => x.a && !x.q)) return toast("Выберите вопрос для каждого ответа", { error: true });
+      const prompts = $$(".prompt-edit", listEl).map((r) => {
+        const v = $("[data-q]", r).value;
+        return { q: v === OWN ? $("[data-own]", r).value.trim() : v, a: $("[data-a]", r).value.trim(), own: v === OWN };
+      }).filter((x) => x.a || (x.q && !x.own));
+      if (prompts.some((x) => x.a && !x.q)) return toast("Выберите вопрос для каждого ответа или напишите свой", { error: true });
       try {
-        state.me = await api.put("/api/profile", { prompts: prompts.filter((x) => x.a) });
+        state.me = await api.put("/api/profile", { prompts: prompts.filter((x) => x.a).map(({ q, a }) => ({ q, a })) });
         toast(state.me.prompts.length ? "Ответы сохранены" : "Ответы убраны из анкеты");
       } catch (ex) { toast(ex.message, { error: true }); }
     };

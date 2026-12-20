@@ -1379,3 +1379,9 @@ html { overflow-x: hidden; max-width: 100%; }
 .hint-chip:hover { border-color: var(--orange); }
 .your-turn { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
   color: var(--orange); border: 1.5px solid var(--orange); white-space: nowrap; }
+/* лайк с комментарием — отдельная кнопка в ленте */
+.feed .btns { gap: 18px; }
+.btns .comment-like { width: 58px; height: 58px; margin-top: 5px; border: 1.5px solid var(--orange); background: var(--surface); color: var(--orange); }
+.btns .comment-like svg, .btns .comment-like .ph { font-size: 24px; }
+@media (max-height: 820px) { .feed .btns .comment-like { width: 50px; height: 50px; margin-top: 4px; } }
+.prompt-edit [data-del] { flex: none; }

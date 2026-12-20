@@ -529,7 +529,8 @@ def free_today(data: FreeIn, user: User = Depends(current_user), db: Session = D
 @router.get("/questions")
 def questions(user: User = Depends(current_user)):
     """Вопросы, на которые можно ответить в анкете."""
-    return {"questions": extras.QUESTIONS, "max": extras.MAX_PROMPTS, "answer_max": extras.ANSWER_MAX}
+    return {"questions": extras.QUESTIONS, "max": extras.MAX_PROMPTS, "answer_max": extras.ANSWER_MAX,
+            "question_max": extras.QUESTION_MAX}
 
 
 @router.get("/cities")

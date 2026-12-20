@@ -103,7 +103,7 @@ class User(Base):
     search_lon: Mapped[float | None] = mapped_column(Float)
     # скрыл анкету: его не видно в ленте знакомств, пока он сам не начнёт листать ленту
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
-    # ответы на вопросы анкеты: [{"q": вопрос из app/extras.QUESTIONS, "a": ответ}] — до 3
+    # ответы на вопросы анкеты: [{"q": вопрос из app/extras.QUESTIONS или свой, "a": ответ}] — до 5
     prompts_json: Mapped[str] = mapped_column(Text, default="[]")
     # поездка: «буду в Нячанге 20–25 декабря» — люди оттуда видят анкету заранее (app/extras.py)
     trip_city: Mapped[str | None] = mapped_column(String(100), nullable=True)

@@ -21,10 +21,17 @@ def test_prompts_and_like_with_comment(monkeypatch):
     boris = make_user("boris@x.io", name="Боря", gender="male")
     q1, q2 = QUESTIONS[0], QUESTIONS[1]
     # проверка ответов: вопрос только из списка, без повторов, не больше 3
-    assert anna.put("/api/profile", json={"prompts": [{"q": "Свой вопрос", "a": "x"}]}).status_code == 422
+    # свой вопрос можно, но не пустой, не слишком короткий и не длиннее 80 символов
+    own = anna.put("/api/profile", json={"prompts": [{"q": "  Чай   или кофе? ", "a": "Кофе"}]})
+    assert own.status_code == 200 and own.json()["prompts"] == [{"q": "Чай или кофе?", "a": "Кофе"}]
+    assert anna.put("/api/profile", json={"prompts": [{"q": "", "a": "x"}]}).status_code == 422
+    assert anna.put("/api/profile", json={"prompts": [{"q": "?", "a": "x"}]}).status_code == 422
+    assert anna.put("/api/profile", json={"prompts": [{"q": "я" * 81, "a": "x"}]}).status_code == 422
     assert anna.put("/api/profile", json={"prompts": [{"q": q1, "a": "a"}, {"q": q1, "a": "b"}]}).status_code == 422
-    four = [{"q": q, "a": "ответ"} for q in QUESTIONS[:4]]
-    assert anna.put("/api/profile", json={"prompts": four}).status_code == 422
+    five = [{"q": q, "a": "ответ"} for q in QUESTIONS[:5]]
+    assert len(anna.put("/api/profile", json={"prompts": five}).json()["prompts"]) == 5
+    six = [{"q": q, "a": "ответ"} for q in QUESTIONS[:6]]
+    assert anna.put("/api/profile", json={"prompts": six}).status_code == 422
     r = anna.put("/api/profile", json={"prompts": [{"q": q1, "a": "  Кофе   и рассвет "}, {"q": q2, "a": "В Далате"}, {"q": QUESTIONS[2], "a": ""}]})
     assert r.json()["prompts"] == [{"q": q1, "a": "Кофе и рассвет"}, {"q": q2, "a": "В Далате"}]  # пустой ответ отброшен
     card = next(x for x in boris.get("/api/feed?limit=30").json()["cards"] if x["name"] == "Аня")
@@ -41,6 +48,9 @@ def test_prompts_and_like_with_comment(monkeypatch):
     # лайк на ответ, которого нет, — ошибка
     vika = make_user("vika@x.io", name="Вика")
     assert boris.post("/api/feed/swipe", json={"user_id": vika.user_id, "like": True, "comment": "Привет", "prompt": q2}).status_code == 409
+    # отдельная кнопка в ленте: комментарий без вопроса
+    assert boris.post("/api/feed/swipe", json={"user_id": vika.user_id, "like": True, "comment": "Привет!"}).status_code == 200
+    assert vika.get("/api/feed/likes").json()["received"][0]["comment"] == {"text": "Привет!", "q": None, "a": None}
 
     # Аня лайкает в ответ — комментарий становится первым сообщением в чате
     r = anna.post("/api/feed/swipe", json={"user_id": boris.user_id, "like": True}).json()
