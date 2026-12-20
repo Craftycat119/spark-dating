@@ -194,6 +194,7 @@ def public_config():
         "telegram_bot_username": ((telegram_bot.bot_username() if settings.telegram_bot_token else "")
                                   or settings.telegram_bot_username.lstrip("@") or None),
         "calls_enabled": settings.calls_enabled,
+        "extra_features": settings.extra_features,
         "demo_enabled": settings.demo_enabled,
         "stats_tz_hours": settings.stats_tz_hours,  # часовой пояс админ-панели
         "ice_servers": settings.stun_servers,  # без паролей TURN: их выдаёт /api/calls/ice только вошедшим

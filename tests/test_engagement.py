@@ -50,7 +50,8 @@ def test_prompts_and_like_with_comment(monkeypatch):
     assert msgs[0]["text"] == f"💬 На ваш ответ «{q1}»: Кофе и рассвет\n\nТоже люблю рассветы!"
 
 
-def test_trip_shows_to_locals_in_advance():
+def test_trip_shows_to_locals_in_advance(monkeypatch):
+    monkeypatch.setattr(settings, "extra_features", True)
     me = make_user("me@x.io", name="Я", lat=12.24, lon=109.19)  # Нячанг
     me.put("/api/profile", json={"max_distance_km": 50})
     guest = make_user("guest@x.io", name="Гость", lat=10.78, lon=106.70)  # Хошимин, ~320 км
@@ -74,7 +75,8 @@ def test_trip_shows_to_locals_in_advance():
     assert guest.get("/api/auth/me").json()["trip"] is None
 
 
-def test_free_today_boost_and_filter():
+def test_free_today_boost_and_filter(monkeypatch):
+    monkeypatch.setattr(settings, "extra_features", True)
     me = make_user("me@x.io", name="Я")
     make_user("a@x.io", name="Аня", lat=55.751, lon=37.611)
     olga = make_user("o@x.io", name="Оля", lat=55.95, lon=37.90)  # дальше
@@ -105,6 +107,7 @@ def _link_tg(*clients):
 
 
 def test_your_turn_reminder(monkeypatch):
+    monkeypatch.setattr(settings, "extra_features", True)
     out = []
     monkeypatch.setattr(push, "_in_background", lambda fn, *a: out.append((a[0], a[1])) if fn is push._send else None)
     monkeypatch.setattr(push, "away", lambda uid: True)
@@ -134,6 +137,7 @@ def test_your_turn_reminder(monkeypatch):
 
 
 def test_weekly_digest(monkeypatch):
+    monkeypatch.setattr(settings, "extra_features", True)
     out = []
     monkeypatch.setattr(push, "_in_background", lambda fn, *a: out.append((a[0], a[1])) if fn is push._send else None)
     monkeypatch.setattr(settings, "telegram_bot_token", "x")
@@ -155,3 +159,20 @@ def test_weekly_digest(monkeypatch):
     me.put("/api/profile", json={"notify_digest": False})
     with SessionLocal() as db:
         assert reminders.send_digests(db, later + timedelta(days=8)) == 0
+
+
+def test_extra_features_off_by_default():
+    """Пока выключены: поездки, «Свободен сегодня», напоминания и подборка. Вопросы и лайк с комментарием работают."""
+    assert settings.extra_features is False
+    me = make_user("me@x.io", name="Я")
+    other = make_user("a@x.io", name="Аня", lat=55.751, lon=37.611)
+    assert me.get("/api/config").json()["extra_features"] is False
+    assert other.post("/api/profile/free-today", json={"on": True}).status_code == 404
+    day = utcnow().date()
+    r = other.put("/api/profile", json={"trip_city": "Нячанг", "trip_lat": 12.24, "trip_lon": 109.19,
+                                       "trip_from": day.isoformat(), "trip_to": (day + timedelta(days=3)).isoformat()})
+    assert r.status_code == 200 and r.json()["trip"] is None
+    card = next(x for x in me.get("/api/feed?limit=30").json()["cards"] if x["name"] == "Аня")
+    assert card["trip"] is None and card["free_today"] is False and not card.get("coming")
+    q = QUESTIONS[0]
+    assert other.put("/api/profile", json={"prompts": [{"q": q, "a": "Кофе у моря"}]}).json()["prompts"] == [{"q": q, "a": "Кофе у моря"}]

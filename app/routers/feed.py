@@ -98,6 +98,8 @@ def get_feed(limit: int = 10, free: bool = False, user: User = Depends(current_u
     now = utcnow()
     day = now.date()
     trip_soon = day + timedelta(days=extras.TRIP_SHOW_DAYS)
+    extra = settings.extra_features  # поездки и «Свободен сегодня» пока выключены
+    free = free and extra
     limit = max(1, min(limit, 30))
 
     # анкеты второго круга (recycled_at) снова в ленте; остальные свайпнутые — нет
@@ -124,11 +126,11 @@ def get_feed(limit: int = 10, free: bool = False, user: User = Depends(current_u
             continue  # подростки и взрослые никогда не видят друг друга
         if (c.is_bot if me_demo else (c.is_bot or c.is_demo)) != me_demo:
             continue  # демо-гости видят только ботов, настоящие люди — только настоящих
-        is_free = c.free_until is not None and c.free_until > now
+        is_free = extra and c.free_until is not None and c.free_until > now
         if free and not is_free:
             continue
         # едет к вам: поездка ещё не кончилась, начнётся не позже чем через 30 дней, город — рядом с вами
-        coming = bool(c.trip and c.trip[3] >= day and c.trip[2] <= trip_soon
+        coming = bool(extra and c.trip and c.trip[3] >= day and c.trip[2] <= trip_soon
                       and abs(c.trip[0] - here_lat) <= CITY_KM / 111.0 + GRID
                       and haversine_km(here_lat, here_lon, c.trip[0], c.trip[1]) <= CITY_KM)
         if not coming and abs(c.slat - here_lat) > max_dlat:

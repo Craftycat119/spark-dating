@@ -201,7 +201,7 @@ def apply_profile(db: Session, user: User, data: ProfileIn, ip: str | None = Non
             user.prompts_json = json.dumps(extras.clean_prompts(data.prompts), ensure_ascii=False)
         except ValueError as ex:
             raise HTTPException(422, str(ex)) from None
-    if data.trip_city is not None:
+    if data.trip_city is not None and settings.extra_features:
         name = data.trip_city.strip()
         if not name:
             user.trip_city = user.trip_lat = user.trip_lon = user.trip_from = user.trip_to = None
@@ -515,6 +515,8 @@ class FreeIn(BaseModel):
 
 @router.post("/free-today")
 def free_today(data: FreeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not settings.extra_features:
+        raise HTTPException(404, "Функция пока недоступна")
     """«Свободен сегодня ☕»: на 24 часа анкета выше в ленте, её находят фильтром «Свободны сегодня»."""
     from datetime import timedelta
 

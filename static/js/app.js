@@ -1647,7 +1647,7 @@ async function renderFeed() {
     ${feedTabs("people", state.me)}
     ${state.me.hidden ? `<div class="feed-note" data-hidden-note>${icons.user}<span>Ваша анкета скрыта: в ленте вас не видят. Поставьте лайк или крестик — и анкета снова появится.</span></div>` : ""}
     ${state.me.search_city ? `<div class="feed-note">${icons.pin}<span>Ищем в городе <b>${esc(cityLabel(state.me.search_city))}</b> · <a href="#/settings">изменить</a></span></div>` : ""}
-    ${state.me.age_group ? `<div class="free-row">
+    ${state.me.age_group && state.config.extra_features ? `<div class="free-row">
       <button type="button" class="chip free-me" aria-pressed="${!!state.me.free_today}">☕ <span>Я свободен(на) сегодня</span></button>
       <button type="button" class="chip free-filter" aria-pressed="false"><span>Только свободные</span></button>
     </div>` : ""}
@@ -2161,7 +2161,7 @@ async function renderChats() {
         <span class="body">
           <span class="top"><b translate="no">${esc(c.user.name)}</b><span class="time">${fmtShort(c.last_message.created_at)}</span></span>
           <span class="row" style="gap:8px"><span class="preview" style="flex:1" translate="no">${esc(previewText(c.last_message, state.me.id))}</span>${c.unread ? `<span class="unread">${c.unread}</span>`
-            : c.last_message.sender_id !== state.me.id && c.last_message.kind !== "call" ? `<span class="your-turn">Ваш ход</span>` : ""}</span>
+            : state.config.extra_features && c.last_message.sender_id !== state.me.id && c.last_message.kind !== "call" ? `<span class="your-turn">Ваш ход</span>` : ""}</span>
         </span>
       </a>`).join("")}</div></div>`));
 }
@@ -2633,7 +2633,7 @@ async function openChat(convId) {
   $("[data-menu]", el).onclick = () => {
     const sheet = h(`<div class="overlay sheet-overlay" role="dialog" aria-label="Действия с чатом">
       <div class="bottom-sheet stack">
-        <button class="btn ghost block" data-a="meet">${icons.send} Поделиться встречей</button>
+        ${state.config.extra_features ? `<button class="btn ghost block" data-a="meet">${icons.send} Поделиться встречей</button>` : ""}
         <button class="btn ghost block" data-a="clear">${icons.trash} Очистить переписку</button>
         <button class="btn ghost block" data-a="unmatch">${icons.x} Отменить симпатию</button>
         <button class="btn danger block" data-a="block">${icons.block} Заблокировать</button>
@@ -3232,7 +3232,7 @@ function renderSettings() {
       <button type="button" class="btn" data-save-prompts>Сохранить ответы</button>
     </div>
 
-    <div class="section stack" data-trip-box>
+    ${state.config.extra_features ? `<div class="section stack" data-trip-box>
       <h3>Поездка</h3>
       <p class="hint" style="margin-top:-6px">Собираетесь в другой город? Люди оттуда увидят вашу анкету заранее — с пометкой, когда вы приедете</p>
       <p class="trip-now" data-trip-now></p>
@@ -3245,7 +3245,7 @@ function renderSettings() {
         <button type="button" class="btn" data-save-trip>Сохранить поездку</button>
         <button type="button" class="btn ghost" data-clear-trip ${me.trip ? "" : "hidden"}>${icons.x} Убрать поездку</button>
       </div>
-    </div>` : ""}
+    </div>` : ""}` : ""}
 
     <form class="section stack" id="profile-form">
       <h3>О себе</h3>
@@ -3288,9 +3288,9 @@ function renderSettings() {
           <label class="switch"><input type="checkbox" name="notifylikes" ${me.notify_likes ? "checked" : ""}>
             <span class="label">О лайках<small>Включено — бот напишет, когда кто-то поставит вам лайк (не чаще раза в 10 минут). Выключено — лайки будут видны только в «Откликах»</small></span></label>
           <label class="switch"><input type="checkbox" name="notifymsgs" ${me.notify_messages ? "checked" : ""}>
-            <span class="label">О сообщениях<small>Включено — бот напишет о новых сообщениях, стикерах и реакциях, когда вы не в приложении, и напомнит, если вам ответили, а вы молчите больше суток. Выключено — новые сообщения увидите, только открыв COFI</small></span></label>
-          <label class="switch"><input type="checkbox" name="notifydigest" ${me.notify_digest ? "checked" : ""}>
-            <span class="label">Подборка недели<small>Включено — раз в неделю бот пришлёт трёх человек рядом с самым большим совпадением интересов. Выключено — подборка не приходит</small></span></label>
+            <span class="label">О сообщениях<small>${state.config.extra_features ? "Включено — бот напишет о новых сообщениях, стикерах и реакциях, когда вы не в приложении, и напомнит, если вам ответили, а вы молчите больше суток. Выключено — новые сообщения увидите, только открыв COFI" : "Включено — бот напишет о новых сообщениях, стикерах и реакциях, когда вы не в приложении. Выключено — новые сообщения увидите, только открыв COFI"}</small></span></label>
+          ${state.config.extra_features ? `<label class="switch"><input type="checkbox" name="notifydigest" ${me.notify_digest ? "checked" : ""}>
+            <span class="label">Подборка недели<small>Включено — раз в неделю бот пришлёт трёх человек рядом с самым большим совпадением интересов. Выключено — подборка не приходит</small></span></label>` : ""}
         </div>`
         : state.config.telegram_bot_username ? `<button type="button" class="btn ghost" id="tg-link">${icons.send} Подключить уведомления в Telegram</button>` : ""}
       <button class="btn block">Сохранить изменения</button>

@@ -123,6 +123,8 @@ class Settings:
 
     # Аудио- и видеозвонки. Пока выключены: кнопок нет, сервер звонки не принимает. Включить: CALLS_ENABLED=1
     calls_enabled: bool = _bool("CALLS_ENABLED", False)
+    # Отложенные функции: поездки, «Свободен сегодня», «Поделиться встречей», «Ваш ход», подборка недели
+    extra_features: bool = _bool("EXTRA_FEATURES", False)
 
     # Проверка на робота: image (своя картинка), turnstile (Cloudflare, нужны ключи) или off
     captcha_mode: str = os.environ.get("CAPTCHA", "image").strip().lower()

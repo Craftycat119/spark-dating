@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from datetime import date, datetime, timedelta
 
+from .config import settings
 from .models import User, utcnow
 
 QUESTIONS = [
@@ -71,7 +72,7 @@ def today() -> date:
 def trip_active(user: User, on: date | None = None) -> bool:
     """Поездка ещё не закончилась (и указан город с координатами)."""
     on = on or today()
-    return bool(user.trip_city and user.trip_lat is not None and user.trip_to and user.trip_to >= on)
+    return bool(settings.extra_features and user.trip_city and user.trip_lat is not None and user.trip_to and user.trip_to >= on)
 
 
 def trip_out(user: User) -> dict | None:
@@ -94,7 +95,7 @@ def check_trip(start: date, end: date) -> None:
 
 
 def free_now(user: User, at: datetime | None = None) -> bool:
-    return bool(user.free_until and user.free_until > (at or utcnow()))
+    return bool(settings.extra_features and user.free_until and user.free_until > (at or utcnow()))
 
 
 def extras_out(user: User) -> dict:

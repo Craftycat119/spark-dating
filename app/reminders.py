@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from . import push
+from .config import settings
 from .database import SessionLocal
 from .models import Conversation, Message, User, utcnow
 
@@ -144,7 +145,7 @@ def _loop() -> None:
 
 def start() -> None:
     global _thread
-    if not push.enabled() or (_thread and _thread.is_alive()):
+    if not push.enabled() or not settings.extra_features or (_thread and _thread.is_alive()):
         return
     _stop.clear()
     _thread = threading.Thread(target=_loop, name="reminders", daemon=True)
