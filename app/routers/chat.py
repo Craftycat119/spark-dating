@@ -122,6 +122,8 @@ def get_chat(conv_id: int, before_id: int | None = None, limit: int = 50, user: 
             "bio": other.bio,
             "photo_url": photo_url(other),
             "online": manager.is_online(other.id),
+            "interests": other.interests,
+            "city": other.city,
         },
         "messages": [message_out(m) for m in reversed(rows)],
         "pinned": message_preview(db.get(Message, conv.pinned_message_id)) if conv.pinned_message_id else None,

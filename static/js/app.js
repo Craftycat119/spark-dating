@@ -125,7 +125,8 @@ async function boot() {
   if (params.has("chat") || params.has("call") || params.has("page")) {
     history.replaceState(null, "", location.pathname + (location.hash || "#/"));
     if (state.me && params.get("chat")) navigate(`#/chat/${Number(params.get("chat"))}`);
-    if (state.me && params.get("page") === "likes") navigate("#/likes");
+    const pages = { likes: "#/likes", chats: "#/chats", feed: "#/feed" };
+    if (state.me && pages[params.get("page")]) navigate(pages[params.get("page")]);
     if (state.me && params.get("call") && state.config.calls_enabled) joinPendingCall(params.get("call"));
   }
   onRoute(route);
@@ -1516,6 +1517,46 @@ function plural(n, one, few, many) {
   return many;
 }
 
+/** «20 дек.» — коротко, на языке интерфейса. */
+const shortDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+
+/** Поездка: «✈️ Приедет: Нячанг, 20 дек. – 25 дек.». Слова — отдельными узлами, чтобы их перевёл i18n. */
+function tripLine(p) {
+  const t = p.trip;
+  if (!t) return "";
+  const word = p.coming ? (t.now ? "В поездке:" : "Приедет:") : (t.now ? "Сейчас в поездке:" : "Поездка:");
+  const dates = t.now ? `<span>до</span> <span translate="no">${shortDate(t.to)}</span>` : `<span translate="no">${shortDate(t.from || t.to)} – ${shortDate(t.to)}</span>`;
+  return `<div class="trip-line">✈️ <span>${word}</span> <b>${esc(cityLabel(t.city))}</b>, ${dates}</div>`;
+}
+const freePill = (p) => (p.free_today ? `<span class="free-pill">☕ <span>Свободен(на) сегодня</span></span>` : "");
+
+/** Ответы на вопросы анкеты; с кнопкой «лайк с комментарием», если можно лайкнуть. */
+function promptsHtml(list, { canLike = false, limit = 3 } = {}) {
+  return (list || []).slice(0, limit).map((x) => `<div class="prompt-card">
+      <span class="pq">${esc(x.q)}</span><p class="pa" translate="no">${esc(x.a)}</p>
+      ${canLike ? `<button type="button" class="prompt-like" data-prompt="${esc(x.q)}" aria-label="Лайк с комментарием">${icons.heart}<span>Ответить</span></button>` : ""}
+    </div>`).join("");
+}
+
+/** Окно «лайк с комментарием». Возвращает текст или null (передумали). */
+function askComment(p, prompt = null) {
+  const answer = prompt ? (p.prompts || []).find((x) => x.q === prompt)?.a : null;
+  return new Promise((resolve) => {
+    const el = h(`<div class="overlay"><form class="match-modal comment-modal" style="gap:14px">
+      <h2>Лайк с комментарием</h2>
+      ${answer ? `<div class="prompt-card quoted"><span class="pq">${esc(prompt)}</span><p class="pa" translate="no">${esc(answer)}</p></div>` : ""}
+      <textarea class="input" name="c" maxlength="300" rows="3" placeholder="Напишите пару слов — так проще начать разговор" required></textarea>
+      <p class="hint">Человек увидит комментарий в «Откликах». Станет взаимно — он будет первым сообщением в чате</p>
+      <button class="btn block">${icons.heart} Отправить лайк</button>
+      <button type="button" class="btn ghost block" data-no>Отмена</button></form></div>`);
+    const done = (v) => { el.remove(); resolve(v); };
+    $("form", el).onsubmit = (e) => { e.preventDefault(); const v = $("textarea", el).value.trim(); if (v) done(v); };
+    $("[data-no]", el).onclick = () => done(null);
+    document.body.append(el);
+    $("textarea", el).focus();
+  });
+}
+
 const kmText = (km) => (km == null ? "" : km < 1 ? "меньше 1 км от вас" : `${Math.round(km)} км от вас`);
 
 // ---------- реклама в ленте ----------
@@ -1606,6 +1647,10 @@ async function renderFeed() {
     ${feedTabs("people", state.me)}
     ${state.me.hidden ? `<div class="feed-note" data-hidden-note>${icons.user}<span>Ваша анкета скрыта: в ленте вас не видят. Поставьте лайк или крестик — и анкета снова появится.</span></div>` : ""}
     ${state.me.search_city ? `<div class="feed-note">${icons.pin}<span>Ищем в городе <b>${esc(cityLabel(state.me.search_city))}</b> · <a href="#/settings">изменить</a></span></div>` : ""}
+    ${state.me.age_group ? `<div class="free-row">
+      <button type="button" class="chip free-me" aria-pressed="${!!state.me.free_today}">☕ <span>Я свободен(на) сегодня</span></button>
+      <button type="button" class="chip free-filter" aria-pressed="false"><span>Только свободные</span></button>
+    </div>` : ""}
     <div class="deck" aria-live="polite"><div class="skeleton" style="position:relative;height:420px"></div></div>
     <p class="swipe-hint" hidden>${isDesktop() ? "Клавиши: → нравится, ← дальше. Нажмите на фото, чтобы открыть анкету" : "Свайп по нитке вниз: нравится, вверх: дальше. Нажмите на фото, чтобы открыть анкету"}</p>
     <div class="btns" hidden>
@@ -1641,7 +1686,24 @@ async function renderFeed() {
     }
   };
 
-  let skipped = 0, restarting = false;
+  let skipped = 0, restarting = false, onlyFree = false;
+  const freeMe = $(".free-me", root);
+  if (freeMe) freeMe.onclick = async () => {
+    const on = freeMe.getAttribute("aria-pressed") !== "true";
+    try {
+      state.me = await api.post("/api/profile/free-today", { on });
+      freeMe.setAttribute("aria-pressed", String(on));
+      toast(on ? "На 24 часа ваша анкета выше в ленте с пометкой «Свободен(на) сегодня»" : "Статус «Свободен(на) сегодня» снят", { timeout: 4500 });
+    } catch (ex) { toast(ex.message, { error: true }); }
+  };
+  const freeFilter = $(".free-filter", root);
+  if (freeFilter) freeFilter.onclick = () => {
+    onlyFree = !onlyFree;
+    freeFilter.setAttribute("aria-pressed", String(onlyFree));
+    cards = []; total = 0; seen = 0; thread = null; adShown = null;
+    deck.replaceChildren(h(`<div class="skeleton" style="position:relative;height:420px"></div>`));
+    load();
+  };
   // реклама в ленте знакомств (сервер присылает её только взрослым): одна карточка после каждых adEvery анкет
   let ads = [], adEvery = 10, sinceAd = 0, adShown = null;
   const adViewed = new Set();
@@ -1649,7 +1711,7 @@ async function renderFeed() {
     if (loading) return;
     loading = true;
     try {
-      const res = await api.get("/api/feed?limit=10");
+      const res = await api.get(`/api/feed?limit=10${onlyFree ? "&free=1" : ""}`);
       if (Array.isArray(res.ads)) { ads = res.ads; adEvery = res.ad_every || 10; }
       total = seen + res.total;
       skipped = res.skipped || 0;
@@ -1722,6 +1784,7 @@ async function renderFeed() {
         deck.replaceChildren(h(`<div class="empty"><p class="lead">Начинаем второй круг…</p></div>`));
         return;
       }
+      if (onlyFree) return empty("Пока никого", "Сейчас никто рядом не отметил «Свободен(на) сегодня». Отметьте сами — и вас увидят первым.", "Показать всех", () => freeFilter.click());
       if (state.me.search_city) return empty("Пока никого", `В городе ${cityLabel(state.me.search_city)} новых анкет нет. Выберите другой город или ищите рядом с собой.`, "Открыть профиль", () => go("#/settings"));
       return state.me.max_distance_km >= 12000
         ? empty("Пока никого", "Новых анкет пока нет. Загляните позже: люди регистрируются каждый день.", "Открыть профиль", () => go("#/settings"))
@@ -1737,8 +1800,10 @@ async function renderFeed() {
         </button>
         <div class="pname" translate="no">${esc(c.name)}<span>, ${c.age}</span></div>
         <div class="meta">${verifyBadge(c)}${[c.city ? esc(cityLabel(c.city)) : "", kmText(c.distance_km), isTeen() && c.verified ? "фото подтверждено" : ""].filter(Boolean).join(" · ")}</div>
+        ${c.free_today || c.trip ? `<div class="status-row">${freePill(c)}${tripLine(c)}</div>` : ""}
         ${c.liked_before ? `<span class="liked-before">${icons.heart} Вы уже лайкали — ждём ответа</span>` : ""}
         ${c.bio ? `<p class="pbio" translate="no">${esc(c.bio)}</p>` : ""}
+        ${promptsHtml(c.prompts, { canLike: true, limit: 1 })}
       </article>
       <div class="shared-lbl">${c.common.length
         ? `У вас общего: <b>${c.common.length} ${plural(c.common.length, "интерес", "интереса", "интересов")}</b> · совпадение ${c.match}%`
@@ -1746,17 +1811,23 @@ async function renderFeed() {
       <div class="thread"></div>
     </div>`));
     $(".ava", deck).onclick = () => { if (!swiped) openProfile(c.id, { onDecide: decide }); };
+    $$("[data-prompt]", deck).forEach((b) => (b.onclick = async () => {
+      const comment = await askComment(c, b.dataset.prompt);
+      if (comment) decide(true, { comment, prompt: b.dataset.prompt });
+    }));
     thread = mountThread($(".thread", deck), c.common.slice(0, 5));
   }
 
-  async function decide(like, { silent = false } = {}) {
+  async function decide(like, { silent = false, comment = null, prompt = null } = {}) {
     const c = cards[0];
     if (!c || busy || !thread) return;
     if (silent) { cards.shift(); thread = null; draw(); if (cards.length < 3) load(); return; } // заблокировали из анкеты
     busy = true;
     $$("button", btns).forEach((b) => (b.disabled = true));
     navigator.vibrate?.(like ? 12 : 6);
-    const request = api.post("/api/feed/swipe", { user_id: c.id, like }).catch((ex) => { toast(ex.message, { error: true }); return {}; });
+    const request = api.post("/api/feed/swipe", { user_id: c.id, like, ...(comment ? { comment, prompt } : {}) })
+      .catch((ex) => { toast(ex.message, { error: true }); return {}; });
+    if (comment) toast("Лайк с комментарием отправлен");
     if (state.me.hidden) { state.me.hidden = false; $("[data-hidden-note]", root)?.remove(); toast("Анкета снова видна в ленте"); }
     const [res] = await Promise.all([request, thread.play(like ? "like" : "skip")]);
     if (res.match) showMatch({ conversation_id: res.conversation_id, user: res.user, common: res.user.common });
@@ -1936,12 +2007,17 @@ async function openProfile(userId, { onDecide = null, preview = false, onCancelL
       <div class="pname" translate="no">${esc(p.name)}<span>, ${p.age}</span></div>
       <div class="meta muted small" style="margin-top:6px">${verifyBadge(p)}${[p.city ? `${icons.pin} ${esc(cityLabel(p.city))}` : "", kmText(p.distance_km), isTeen() && p.verified ? "фото подтверждено" : "", p.online ? "в сети" : ""].filter(Boolean).join(" · ")}</div>
       ${aboutLine(p) ? `<p class="about-line">${aboutLine(p)}</p>` : ""}
+      ${p.free_today || p.trip ? `<div class="status-row">${freePill(p)}${tripLine(p)}</div>` : ""}
+      ${p.their_comment ? `<div class="their-comment">${icons.chat}<div><b translate="no">${esc(p.name)}</b> <span>написал(а) вам:</span>
+        ${p.their_comment.q ? `<small><span>На ваш ответ</span> «<span>${esc(p.their_comment.q)}</span>»</small>` : ""}
+        <p translate="no">${esc(p.their_comment.text)}</p></div></div>` : ""}
       <div class="match-strip">
         <div><b>${preview ? "?" : `${p.match}%`}</b><span>${preview ? "совпадение у каждого своё" : "совпадение"}</span></div>
         ${preview ? `<div><b>${p.interests.length}</b><span>${plural(p.interests.length, "интерес", "интереса", "интересов")}</span></div>` : `<div><b>${p.common.length}</b><span>${plural(p.common.length, "общий интерес", "общих интереса", "общих интересов")}</span></div>`}
         <div><b>${p.photos.length}</b><span>${plural(p.photos.length, "фото", "фото", "фото")}</span></div>
       </div>
       ${p.bio ? `<h3>О себе</h3><p style="font-size:16px;line-height:1.5" translate="no">${esc(p.bio)}</p>` : ""}
+      ${p.prompts?.length ? `<div class="prompts">${promptsHtml(p.prompts, { canLike: !!onDecide && !preview && !p.conversation_id })}</div>` : ""}
       ${p.goals.length ? `<h3>Ищет</h3><div class="chips">${p.goals.map((g) => `<span class="chip static ghost">${esc(g)}</span>`).join("")}</div>` : ""}
       <h3>Интересы</h3>
       <div class="chips">${p.interests.map((x) => `<span class="chip static ${goalsSet.has(x) ? "hot" : "ghost"}">${esc(x)}</span>`).join("")}</div>
@@ -1975,9 +2051,16 @@ async function openProfile(userId, { onDecide = null, preview = false, onCancelL
     actions.innerHTML = `<div class="btns">
       <div class="bw"><button class="skip" aria-label="Дальше">${icons.x}</button><span>Дальше</span></div>
       <div class="bw"><button class="like" aria-label="Нравится">${icons.heart}</button><span>Нравится</span></div></div>
+      <button type="button" class="btn ghost block" data-comment>${icons.chat} Лайк с комментарием</button>
       <p class="note">Написать можно после взаимной симпатии</p>`;
     $(".skip", actions).onclick = () => { close(); onDecide(false); };
     $(".like", actions).onclick = () => { close(); onDecide(true); };
+    const likeWithComment = async (prompt) => {
+      const comment = await askComment(p, prompt);
+      if (comment) { close(); onDecide(true, { comment, prompt }); }
+    };
+    $("[data-comment]", actions).onclick = () => likeWithComment(null);
+    $$("[data-prompt]", el).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); likeWithComment(b.dataset.prompt); }));
   } else {
     actions.innerHTML = `<p class="note">${p.liked ? "Вы отметили симпатию. Чат откроется, когда она станет взаимной" : "Написать можно после взаимной симпатии"}</p>
       ${p.liked && onCancelLike ? `<button class="btn ghost block" data-unlike>${icons.x} Отменить симпатию</button>` : ""}`;
@@ -2077,7 +2160,8 @@ async function renderChats() {
         <span class="avatar-wrap"><img class="avatar" src="${esc(c.user.photo_url)}" alt="">${c.user.online ? '<i class="dot" title="В сети"></i>' : ""}</span>
         <span class="body">
           <span class="top"><b translate="no">${esc(c.user.name)}</b><span class="time">${fmtShort(c.last_message.created_at)}</span></span>
-          <span class="row" style="gap:8px"><span class="preview" style="flex:1" translate="no">${esc(previewText(c.last_message, state.me.id))}</span>${c.unread ? `<span class="unread">${c.unread}</span>` : ""}</span>
+          <span class="row" style="gap:8px"><span class="preview" style="flex:1" translate="no">${esc(previewText(c.last_message, state.me.id))}</span>${c.unread ? `<span class="unread">${c.unread}</span>`
+            : c.last_message.sender_id !== state.me.id && c.last_message.kind !== "call" ? `<span class="your-turn">Ваш ход</span>` : ""}</span>
         </span>
       </a>`).join("")}</div></div>`));
 }
@@ -2104,7 +2188,8 @@ async function renderLikes() {
   const row = (p, kind) => `
     <button class="like-item" data-kind="${kind}" data-id="${p.id}" data-conv="${p.conversation_id || ""}">
       <img class="avatar" src="${esc(p.photo_url || "")}" alt="">
-      <span class="body"><b translate="no">${esc(p.name)}, ${p.age}</b><span class="muted small">${[p.city ? esc(cityLabel(p.city)) : "", p.verified ? "фото подтверждено" : isTeen() ? "" : "не верифицирован"].filter(Boolean).join(" · ")}</span></span>
+      <span class="body"><b translate="no">${esc(p.name)}, ${p.age}</b><span class="muted small">${[p.city ? esc(cityLabel(p.city)) : "", p.verified ? "фото подтверждено" : isTeen() ? "" : "не верифицирован"].filter(Boolean).join(" · ")}</span>
+        ${p.comment ? `<span class="like-comment">💬 <span translate="no">«${esc(p.comment.text)}»</span></span>` : ""}</span>
       <span class="act">${kind === "mutual" ? icons.chat : kind === "received" ? icons.heart : ""}</span>
     </button>`;
   const section = (kind, title, hint, list, empty) => `
@@ -2122,9 +2207,9 @@ async function renderLikes() {
     if (b.dataset.kind === "mutual") return openProfile(id, { onCancelLike: () => renderLikes() });
     if (b.dataset.kind === "sent") return openProfile(id, { onCancelLike: () => { toast("Симпатия отменена"); renderLikes(); } });
     openProfile(id, {
-      onDecide: async (like) => {
+      onDecide: async (like, opts = {}) => {
         try {
-          const r = await api.post("/api/feed/swipe", { user_id: id, like });
+          const r = await api.post("/api/feed/swipe", { user_id: id, like, ...(opts.comment ? { comment: opts.comment, prompt: opts.prompt } : {}) });
           state.me.hidden = false;
           if (r.match && r.conversation_id) { toast("Это взаимно! Можно писать"); return go(`#/chat/${r.conversation_id}`); }
           renderLikes();
@@ -2135,6 +2220,67 @@ async function renderLikes() {
 }
 
 let chatCleanup = null;
+
+/** Три подсказки для первого сообщения: от общих интересов к нейтральным. */
+function firstHints(other) {
+  const mine = new Set(state.me.interests || []);
+  const common = (other.interests || []).filter((x) => mine.has(x));
+  const L = getLang();
+  const tpl = {
+    ru: [(i) => `Вижу, ты тоже любишь «${i}». С чего у тебя это началось?`, (i) => `Привет! «${i}» — это и моё. Что посоветуешь?`],
+    uk: [(i) => `Бачу, ти теж любиш «${i}». З чого в тебе це почалося?`, (i) => `Привіт! «${i}» — це і моє. Що порадиш?`],
+    en: [(i) => `I see you're into “${i}” too. How did that start for you?`, (i) => `Hi! “${i}” is my thing too. Any recommendations?`],
+  }[L] || [];
+  const base = {
+    ru: ["Привет! Какое место во Вьетнаме тебе нравится больше всего?", "Привет! Какой кофе любишь — чёрный, с молоком или кокосовый?", "Привет! Чем любишь заниматься на выходных?"],
+    uk: ["Привіт! Яке місце у В'єтнамі тобі подобається найбільше?", "Привіт! Яку каву любиш — чорну, з молоком чи кокосову?", "Привіт! Чим любиш займатися на вихідних?"],
+    en: ["Hi! What's your favorite place in Vietnam?", "Hi! What coffee do you like — black, with milk or coconut?", "Hi! What do you like to do on weekends?"],
+  }[L];
+  const out = common.slice(0, 2).map((x, i) => tpl[i](t(x)));
+  return out.concat(base).slice(0, 3);
+}
+
+/** «Поделиться встречей»: место и время уходят другу одним сообщением — для безопасности. */
+async function shareMeeting(other) {
+  const ov = h(`<div class="overlay" role="dialog" aria-label="Поделиться встречей"><form class="modal stack comment-modal">
+      <h3>Поделиться встречей</h3>
+      <p class="muted small">Отправьте другу или подруге, с кем, где и когда у вас встреча. Так безопаснее</p>
+      <label class="field"><span>Где</span><input class="input" name="place" maxlength="120" placeholder="Кафе, адрес или ссылка на карту" required></label>
+      <label class="field"><span>Когда</span><input class="input" type="datetime-local" name="when" required></label>
+      <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn quiet" data-x>Отмена</button><button class="btn">Поделиться</button></div>
+    </form></div>`);
+  document.body.append(ov);
+  const when = $("[name=when]", ov);
+  const d = new Date(Date.now() + 2 * 3600e3);
+  d.setMinutes(0, 0, 0);
+  when.value = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  $("[name=place]", ov).focus();
+  $("[data-x]", ov).onclick = () => ov.remove();
+  ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
+  $("form", ov).onsubmit = async (e) => {
+    e.preventDefault();
+    const place = $("[name=place]", ov).value.trim();
+    const dt = new Date(when.value);
+    if (!place || isNaN(dt)) return;
+    ov.remove();
+    const whenText = dt.toLocaleString(locale(),
+      { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    const who = `${other.name}${other.age ? `, ${other.age}` : ""}`;
+    const text = {
+      ru: `☕ У меня встреча через COFI\n👤 С кем: ${who}\n📍 Где: ${place}\n🕒 Когда: ${whenText}\n\nЕсли не выйду на связь — напиши мне.`,
+      uk: `☕ У мене зустріч через COFI\n👤 З ким: ${who}\n📍 Де: ${place}\n🕒 Коли: ${whenText}\n\nЯкщо не вийду на зв'язок — напиши мені.`,
+      en: `☕ I have a date via COFI\n👤 With: ${who}\n📍 Where: ${place}\n🕒 When: ${whenText}\n\nIf I don't get in touch — text me.`,
+    }[getLang()] || "";
+    const url = `https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encodeURIComponent(text)}`;
+    if (tgApp()?.initData && tgApp().platform && tgApp().platform !== "unknown") {
+      try { return tgApp().openTelegramLink(url); } catch { /* ниже обычный способ */ }
+    }
+    if (navigator.share) {
+      try { return await navigator.share({ text }); } catch (ex) { if (ex?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text); toast("Текст скопирован — вставьте его в сообщение другу"); } catch { window.open(url, "_blank"); }
+  };
+}
 
 function closeChat() {
   chatCleanup?.();
@@ -2260,7 +2406,18 @@ async function openChat(convId) {
     if (!$(".msg", list)) showEmpty();
   }
   function showEmpty() {
-    if (!$(".empty", list)) list.prepend(h(`<div class="empty" style="text-align:center"><h3>Вы понравились друг другу</h3><p class="muted small">Начните с общего интереса или запишите кружочек.</p></div>`));
+    if ($(".empty", list)) return;
+    const box = h(`<div class="empty" style="text-align:center"><h3>${t("Вы понравились друг другу")}</h3><p class="muted small">${t("Начните с общего интереса или запишите кружочек.")}</p>
+      <div class="hint-chips" translate="no">${firstHints(other).map((x) => `<button type="button" class="hint-chip">${esc(x)}</button>`).join("")}</div>
+      <p class="muted small">${t("Нажмите на подсказку — текст появится в поле ввода, его можно изменить")}</p></div>`);
+    $$(".hint-chip", box).forEach((b) => (b.onclick = () => {
+      const ta = $("textarea", composer);
+      if (!ta) return;
+      ta.value = b.textContent;
+      ta.dispatchEvent(new Event("input"));
+      ta.focus();
+    }));
+    list.prepend(box);
   }
   function clearAll() {
     msgs.clear();
@@ -2476,6 +2633,7 @@ async function openChat(convId) {
   $("[data-menu]", el).onclick = () => {
     const sheet = h(`<div class="overlay sheet-overlay" role="dialog" aria-label="Действия с чатом">
       <div class="bottom-sheet stack">
+        <button class="btn ghost block" data-a="meet">${icons.send} Поделиться встречей</button>
         <button class="btn ghost block" data-a="clear">${icons.trash} Очистить переписку</button>
         <button class="btn ghost block" data-a="unmatch">${icons.x} Отменить симпатию</button>
         <button class="btn danger block" data-a="block">${icons.block} Заблокировать</button>
@@ -2486,6 +2644,7 @@ async function openChat(convId) {
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (!a && e.target !== sheet) return;
       sheet.remove();
+      if (a === "meet") return shareMeeting(other);
       if (a === "clear") {
         if (!(await confirmDialog("Вы уверены, что хотите удалить всю переписку? Сообщения и файлы удалятся у обоих.", "Удалить всё"))) return;
         try {
@@ -3066,6 +3225,28 @@ function renderSettings() {
       <p class="hint" style="margin-top:10px">Если ваших интересов нет в списке, напишите их в описании</p>
     </div>
 
+    ${step == null ? `<div class="section stack" data-prompts-box>
+      <h3>Вопросы в анкете</h3>
+      <p class="hint" style="margin-top:-6px">Ответьте на 1–3 вопроса. На ответ можно поставить лайк с комментарием — так проще начать разговор</p>
+      <div class="prompt-edit-list"></div>
+      <button type="button" class="btn" data-save-prompts>Сохранить ответы</button>
+    </div>
+
+    <div class="section stack" data-trip-box>
+      <h3>Поездка</h3>
+      <p class="hint" style="margin-top:-6px">Собираетесь в другой город? Люди оттуда увидят вашу анкету заранее — с пометкой, когда вы приедете</p>
+      <p class="trip-now" data-trip-now></p>
+      <div class="city-pick"><input class="input" type="search" placeholder="Куда едете: Нячанг, Дананг, Фукуок…" autocomplete="off" enterkeyhint="search"><div class="city-list" role="listbox"></div></div>
+      <div class="extras-row">
+        <label class="field"><span>Приезжаю</span><input class="input" type="date" name="tripfrom"></label>
+        <label class="field"><span>Уезжаю</span><input class="input" type="date" name="tripto"></label>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn" data-save-trip>Сохранить поездку</button>
+        <button type="button" class="btn ghost" data-clear-trip ${me.trip ? "" : "hidden"}>${icons.x} Убрать поездку</button>
+      </div>
+    </div>` : ""}
+
     <form class="section stack" id="profile-form">
       <h3>О себе</h3>
       <label class="field"><span>Имя</span><input class="input" name="name" maxlength="64" value="${esc(me.name)}"></label>
@@ -3107,7 +3288,9 @@ function renderSettings() {
           <label class="switch"><input type="checkbox" name="notifylikes" ${me.notify_likes ? "checked" : ""}>
             <span class="label">О лайках<small>Включено — бот напишет, когда кто-то поставит вам лайк (не чаще раза в 10 минут). Выключено — лайки будут видны только в «Откликах»</small></span></label>
           <label class="switch"><input type="checkbox" name="notifymsgs" ${me.notify_messages ? "checked" : ""}>
-            <span class="label">О сообщениях<small>Включено — бот напишет о новых сообщениях, стикерах и реакциях, когда вы не в приложении. Выключено — новые сообщения увидите, только открыв COFI</small></span></label>
+            <span class="label">О сообщениях<small>Включено — бот напишет о новых сообщениях, стикерах и реакциях, когда вы не в приложении, и напомнит, если вам ответили, а вы молчите больше суток. Выключено — новые сообщения увидите, только открыв COFI</small></span></label>
+          <label class="switch"><input type="checkbox" name="notifydigest" ${me.notify_digest ? "checked" : ""}>
+            <span class="label">Подборка недели<small>Включено — раз в неделю бот пришлёт трёх человек рядом с самым большим совпадением интересов. Выключено — подборка не приходит</small></span></label>
         </div>`
         : state.config.telegram_bot_username ? `<button type="button" class="btn ghost" id="tg-link">${icons.send} Подключить уведомления в Telegram</button>` : ""}
       <button class="btn block">Сохранить изменения</button>
@@ -3210,6 +3393,74 @@ function renderSettings() {
     $("[data-search-city] .city-list", root).innerHTML = "";
     $("[data-search-city] input", root).value = "";
   }, { scope: "vn" }); // пока только Вьетнам
+  // ---- вопросы в анкете ----
+  const promptsBox = $("[data-prompts-box]", root);
+  if (promptsBox) {
+    const listEl = $(".prompt-edit-list", promptsBox);
+    let questions = [];
+    const slot = (x = {}) => `<div class="prompt-edit">
+        <select class="input" data-q><option value="">— выберите вопрос —</option>${questions.map((q) =>
+          `<option value="${esc(q)}" ${q === x.q ? "selected" : ""}>${esc(q)}</option>`).join("")}</select>
+        <textarea class="input" data-a maxlength="200" rows="2" placeholder="Ваш ответ">${esc(x.a || "")}</textarea></div>`;
+    api.get("/api/profile/questions").then((r) => {
+      questions = r.questions;
+      const mine = me.prompts || [];
+      listEl.innerHTML = [0, 1, 2].map((i) => slot(mine[i])).join("");
+    }).catch(() => promptsBox.remove());
+    $("[data-save-prompts]", promptsBox).onclick = async () => {
+      const prompts = $$(".prompt-edit", listEl).map((r) => ({ q: $("[data-q]", r).value, a: $("[data-a]", r).value.trim() }))
+        .filter((x) => x.a || x.q);
+      if (prompts.some((x) => x.a && !x.q)) return toast("Выберите вопрос для каждого ответа", { error: true });
+      try {
+        state.me = await api.put("/api/profile", { prompts: prompts.filter((x) => x.a) });
+        toast(state.me.prompts.length ? "Ответы сохранены" : "Ответы убраны из анкеты");
+      } catch (ex) { toast(ex.message, { error: true }); }
+    };
+  }
+
+  // ---- поездка ----
+  const tripBox = $("[data-trip-box]", root);
+  if (tripBox) {
+    let tripCity = me.trip ? { name: me.trip.city, lat: me.trip_lat, lon: me.trip_lon } : null;
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const today = new Date();
+    const fromIn = $("[name=tripfrom]", tripBox), toIn = $("[name=tripto]", tripBox);
+    fromIn.min = toIn.min = iso(today);
+    fromIn.max = toIn.max = iso(new Date(today.getTime() + 150 * 864e5));
+    if (me.trip) { fromIn.value = me.trip.from || ""; toIn.value = me.trip.to; }
+    const paintTrip = () => {
+      $("[data-trip-now]", tripBox).innerHTML = tripCity
+        ? `✈️ <span>Город:</span> <b>${esc(cityLabel(tripCity.name))}</b>` : `<span class="muted">Поездка не указана</span>`;
+    };
+    paintTrip();
+    fromIn.onchange = () => { if (!toIn.value || toIn.value < fromIn.value) toIn.value = fromIn.value; };
+    cityPicker($(".city-pick", tripBox), (c) => {
+      tripCity = c;
+      paintTrip();
+      $(".city-list", tripBox).innerHTML = "";
+      $(".city-pick input", tripBox).value = "";
+    }, { scope: "vn" });
+    $("[data-save-trip]", tripBox).onclick = async () => {
+      if (!tripCity) return toast("Выберите город поездки из списка", { error: true });
+      if (!fromIn.value || !toIn.value) return toast("Укажите даты поездки", { error: true });
+      try {
+        state.me = await api.put("/api/profile", { trip_city: tripCity.name, trip_lat: tripCity.lat, trip_lon: tripCity.lon,
+          trip_from: fromIn.value, trip_to: toIn.value });
+        $("[data-clear-trip]", tripBox).hidden = false;
+        toast("Поездка сохранена: люди оттуда увидят вашу анкету заранее", { timeout: 4500 });
+      } catch (ex) { toast(ex.message, { error: true }); }
+    };
+    $("[data-clear-trip]", tripBox).onclick = async () => {
+      try {
+        state.me = await api.put("/api/profile", { trip_city: "" });
+        tripCity = null; fromIn.value = toIn.value = "";
+        paintTrip();
+        $("[data-clear-trip]", tripBox).hidden = true;
+        toast("Поездка убрана");
+      } catch (ex) { toast(ex.message, { error: true }); }
+    };
+  }
+
   const hideBox = $("[name=hideme]", root);
   if (hideBox) hideBox.onchange = async () => {
     try {
@@ -3219,7 +3470,8 @@ function renderSettings() {
   };
   // уведомления о лайках и сообщениях — сохраняются сразу
   for (const [name, key, on, off] of [["notifylikes", "notify_likes", "Бот будет писать о лайках", "Бот не будет писать о лайках"],
-    ["notifymsgs", "notify_messages", "Бот будет писать о сообщениях", "Бот не будет писать о сообщениях"]]) {
+    ["notifymsgs", "notify_messages", "Бот будет писать о сообщениях", "Бот не будет писать о сообщениях"],
+    ["notifydigest", "notify_digest", "Подборка недели включена", "Подборка недели выключена"]]) {
     const box = $(`[name=${name}]`, root);
     if (box) box.onchange = async () => {
       try {

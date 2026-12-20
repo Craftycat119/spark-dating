@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from . import storage
+from . import extras, storage
 from .config import settings
 from .interests import GENDERS, ORIENTATIONS, ZODIAC
 from .legal import TERMS_VERSION
@@ -33,6 +33,12 @@ def own_profile(user: User) -> dict:
         "tg_notifications": user.tg_notifications,
         "notify_likes": user.notify_likes,
         "notify_messages": user.notify_messages,
+        "notify_digest": user.notify_digest is not False,
+        "trip_city": user.trip_city if extras.trip_active(user) else None,
+        "trip_lat": user.trip_lat if extras.trip_active(user) else None,
+        "trip_lon": user.trip_lon if extras.trip_active(user) else None,
+        "free_until": user.free_until.isoformat() + "Z" if extras.free_now(user) else None,
+        **extras.extras_out(user),
         "telegram_linked": bool(user.telegram_id),
         "auth_provider": user.auth_provider,
         "telegram_username": user.telegram_username,
@@ -112,6 +118,7 @@ def public_card(user: User, match: int, common: list[str], distance_km: float | 
         "match": match,
         "common": common,
         "distance_km": None if distance_km is None else max(1, round(distance_km)),
+        **extras.extras_out(user),
     }
 
 

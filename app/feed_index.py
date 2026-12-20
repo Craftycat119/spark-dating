@@ -32,6 +32,9 @@ class Candidate:
     is_bot: bool
     is_demo: bool
     age: int | None = None
+    # поездка (координаты города — тоже на сетке) и «свободен сегодня»: проверяются по дате в момент запроса
+    trip: tuple | None = None  # (slat, slon, с какого числа, по какое)
+    free_until: object = None
 
 
 _items: list[Candidate] = []
@@ -58,9 +61,11 @@ def candidates(db) -> list[Candidate]:
 
         rows = db.execute(visible_users().with_only_columns(
             User.id, User.birth_date, User.gender, User.looking_for, User.lat, User.lon,
-            User.interests_json, User.goals_json, User.is_bot, User.is_demo, User.photo_verified, User.hidden))
+            User.interests_json, User.goals_json, User.is_bot, User.is_demo, User.photo_verified, User.hidden,
+            User.trip_lat, User.trip_lon, User.trip_from, User.trip_to, User.free_until))
         items = []
-        for uid, birth, gender, looking, lat, lon, interests_json, goals_json, is_bot, is_demo, checked, hidden in rows:
+        for (uid, birth, gender, looking, lat, lon, interests_json, goals_json, is_bot, is_demo, checked, hidden,
+             tlat, tlon, tfrom, tto, free_until) in rows:
             interests, goals = json.loads(interests_json or "[]"), json.loads(goals_json or "[]")
             if len(interests) < MIN_INTERESTS or not goals:
                 continue  # опрос не пройден — в ленте не показываем
@@ -69,8 +74,9 @@ def candidates(db) -> list[Candidate]:
             age = years_between(birth)
             if not checked and group_for(age) != "adult":
                 continue  # 14–17 — только с проверкой лица
+            trip = (snap(tlat), snap(tlon), tfrom or tto, tto) if tlat is not None and tlon is not None and tto else None
             items.append(Candidate(uid, group_for(age), gender, looking, snap(lat), snap(lon),
-                                   interests, frozenset(goals), bool(is_bot), bool(is_demo), age))
+                                   interests, frozenset(goals), bool(is_bot), bool(is_demo), age, trip, free_until))
         _items, _built = items, time.monotonic()
         return _items
 

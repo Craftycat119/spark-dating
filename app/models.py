@@ -39,6 +39,9 @@ class User(Base):
     tg_notifications: Mapped[bool] = mapped_column(Boolean, default=True)  # сообщения, пары и звонки через Telegram-бота
     notify_likes: Mapped[bool] = mapped_column(Boolean, default=True)  # бот пишет о новых лайках
     notify_messages: Mapped[bool] = mapped_column(Boolean, default=True)  # бот пишет о сообщениях, стикерах и реакциях
+    notify_digest: Mapped[bool] = mapped_column(Boolean, default=True)  # бот раз в неделю присылает подборку анкет
+    digest_sent_at: Mapped[datetime | None] = mapped_column(DateTime)  # когда последний раз пришла подборка
+    turn_nudged_at: Mapped[datetime | None] = mapped_column(DateTime)  # когда бот последний раз напомнил «Ваш ход»
 
     # Вход через Telegram
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, index=True)
@@ -100,6 +103,15 @@ class User(Base):
     search_lon: Mapped[float | None] = mapped_column(Float)
     # скрыл анкету: его не видно в ленте знакомств, пока он сам не начнёт листать ленту
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    # ответы на вопросы анкеты: [{"q": вопрос из app/extras.QUESTIONS, "a": ответ}] — до 3
+    prompts_json: Mapped[str] = mapped_column(Text, default="[]")
+    # поездка: «буду в Нячанге 20–25 декабря» — люди оттуда видят анкету заранее (app/extras.py)
+    trip_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    trip_lat: Mapped[float | None] = mapped_column(Float)
+    trip_lon: Mapped[float | None] = mapped_column(Float)
+    trip_from: Mapped[date | None] = mapped_column(Date)
+    trip_to: Mapped[date | None] = mapped_column(Date)
+    free_until: Mapped[datetime | None] = mapped_column(DateTime)  # «Свободен сегодня» — до этого времени
     max_distance_km: Mapped[int] = mapped_column(Integer, default=12000)  # по умолчанию максимум; меняется только в профиле
     # возраст тех, кого показывать в ленте знакомств (18+); 65 — это «65 и старше»
     age_min: Mapped[int] = mapped_column(Integer, default=18)
@@ -201,6 +213,10 @@ class Swipe(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # Второй круг ленты: лайк остаётся в силе, но анкета снова показывается (пока её не свайпнут ещё раз)
     recycled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # лайк с комментарием: текст и, если лайкнули ответ на вопрос, сам вопрос и ответ на момент лайка
+    comment: Mapped[str] = mapped_column(Text, default="")
+    comment_q: Mapped[str] = mapped_column(Text, default="")
+    comment_a: Mapped[str] = mapped_column(Text, default="")
 
 
 class Conversation(Base):

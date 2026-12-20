@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import blocks
+from .. import blocks, extras
 from ..database import get_db
 from ..deps import current_user
 from ..geo import public_distance_km
@@ -65,6 +65,8 @@ def user_profile(user_id: int, me: User = Depends(current_user), db: Session = D
         "match": score,
         "distance_km": distance,
         "online": manager.is_online(other.id),
+        **extras.extras_out(other),
+        "their_comment": extras.their_comment(db, other.id, me.id),
         "liked": bool(liked),
         "conversation_id": conv.id if conv else None,
     }

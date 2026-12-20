@@ -181,17 +181,19 @@ LIKE_PAUSE = 600  # не чаще одного уведомления о лай�
 _last_like_notice: dict[int, float] = {}
 
 
-def notify_like(recipient, liker_name: str) -> None:
-    """Вам поставили лайк (ещё без пары): зовём в «Отклики» — ответите взаимностью, будет пара."""
+def notify_like(recipient, liker_name: str, comment: str = "") -> None:
+    """Вам поставили лайк (ещё без пары): зовём в «Отклики» — ответите взаимностью, будет пара.
+    Лайк с комментарием приходит всегда (это уже почти сообщение), обычные — не чаще раза в 10 минут."""
     if not getattr(recipient, "notify_likes", True) or not can_notify(recipient):
         return
     now = time.time()
     with _lock:
-        if now - _last_like_notice.get(recipient.id, 0) < LIKE_PAUSE:
+        if not comment and now - _last_like_notice.get(recipient.id, 0) < LIKE_PAUSE:
             return
         _last_like_notice[recipient.id] = now
-    _in_background(_send, recipient.telegram_id, f"❤️ {liker_name} поставил(а) вам лайк. Лайкните в ответ — и будет пара",
-                   [_open_button("Посмотреть", page="likes")])
+    text = (f"💬 {liker_name} поставил(а) вам лайк и написал(а):\n«{comment[:300]}»\n\nЛайкните в ответ — и будет пара" if comment
+            else f"❤️ {liker_name} поставил(а) вам лайк. Лайкните в ответ — и будет пара")
+    _in_background(_send, recipient.telegram_id, text, [_open_button("Посмотреть", page="likes")])
 
 
 def notify_match(recipient, other_name: str, conversation_id: int) -> None:

@@ -119,6 +119,9 @@ async def lifespan(_app: FastAPI):
         _th.Thread(target=moderation.preload, name="moderation-models", daemon=True).start()  # проверка фото на обнажёнку и оружие
     set_loop(asyncio.get_running_loop())
     telegram_bot.start()
+    from . import reminders
+
+    reminders.start()  # «Ваш ход» и подборка недели — фоном раз в 30 минут
     try:  # видео, обработка которых прервалась перезапуском, — доделать фоном
         import threading
 
@@ -128,6 +131,7 @@ async def lifespan(_app: FastAPI):
     except Exception:  # noqa: BLE001
         log.exception("Не удалось запустить доработку видео")
     yield
+    reminders.stop()
     telegram_bot.stop()
 
 

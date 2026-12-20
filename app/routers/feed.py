@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import blocks, demo, feed_index, push
+from .. import blocks, demo, extras, feed_index, push
 from ..config import settings
 from ..database import get_db
 from ..deps import current_user
@@ -26,6 +27,8 @@ notifications_router = APIRouter(prefix="/api/notifications", tags=["notificatio
 class SwipeIn(BaseModel):
     user_id: int
     like: bool
+    comment: str | None = Field(None, max_length=extras.COMMENT_MAX)  # лайк с комментарием
+    prompt: str | None = Field(None, max_length=200)  # вопрос анкеты, на ответ к которому лайк
 
 
 def _require_access(user: User) -> None:
@@ -88,9 +91,13 @@ def audience(q, user: User):
 
 
 @router.get("")
-def get_feed(limit: int = 10, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Анкеты рядом, сначала с наибольшим совпадением интересов, при равенстве — ближайшие."""
+def get_feed(limit: int = 10, free: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Анкеты рядом, сначала с наибольшим совпадением интересов, при равенстве — ближайшие.
+    Выше — «Свободны сегодня» и те, кто скоро приедет в ваш город. free=1 — только «Свободны сегодня»."""
     _require_access(user)
+    now = utcnow()
+    day = now.date()
+    trip_soon = day + timedelta(days=extras.TRIP_SHOW_DAYS)
     limit = max(1, min(limit, 30))
 
     # анкеты второго круга (recycled_at) снова в ленте; остальные свайпнутые — нет
@@ -110,40 +117,50 @@ def get_feed(limit: int = 10, user: User = Depends(current_user), db: Session = 
     if by_city:
         c_slat, c_slon = snap(user.search_lat), snap(user.search_lon)
         max_dlat = CITY_KM / 111.0 + GRID
+    here_lat, here_lon = (c_slat, c_slon) if by_city else (me_slat, me_slon)  # «ваш город» для поездок
     scored = []
     for c in feed_index.candidates(db):
         if c.id == me_id or c.id in swiped or c.group != me_group:
             continue  # подростки и взрослые никогда не видят друг друга
         if (c.is_bot if me_demo else (c.is_bot or c.is_demo)) != me_demo:
             continue  # демо-гости видят только ботов, настоящие люди — только настоящих
-        if abs(c.slat - (c_slat if by_city else me_slat)) > max_dlat:
+        is_free = c.free_until is not None and c.free_until > now
+        if free and not is_free:
+            continue
+        # едет к вам: поездка ещё не кончилась, начнётся не позже чем через 30 дней, город — рядом с вами
+        coming = bool(c.trip and c.trip[3] >= day and c.trip[2] <= trip_soon
+                      and abs(c.trip[0] - here_lat) <= CITY_KM / 111.0 + GRID
+                      and haversine_km(here_lat, here_lon, c.trip[0], c.trip[1]) <= CITY_KM)
+        if not coming and abs(c.slat - here_lat) > max_dlat:
             continue  # заведомо дальше радиуса — без точного расчёта
         if not compatible(me_gender, me_looking, c.gender, c.looking):
             continue
         if c.age is not None and not (age_lo <= c.age <= age_hi):
             continue
         d = max(1, round(haversine_km(me_slat, me_slon, c.slat, c.slon)))
-        if (haversine_km(c_slat, c_slon, c.slat, c.slon) > CITY_KM) if by_city else d > radius:
+        if not coming and ((haversine_km(c_slat, c_slon, c.slat, c.slon) > CITY_KM) if by_city else d > radius):
             continue
         # то же, что match_score, но на готовых множествах
         common = [i for i in c.interests if i in my_set]
         interest_part = len(common) / (min(my_n, len(c.interests)) or 1)
         goal_part = len(my_goals & c.goals) / (min(len(my_goals), len(c.goals)) or 1) if my_goals and c.goals else 0
         same_goal = bool(my_goals & c.goals)
-        scored.append((round(100 * (0.8 * interest_part + 0.2 * goal_part)), d, common, c.id, same_goal))
-    # Сначала те, кто ищет то же, что и вы (отношения / дружба / общение); дальше группы по 10% совпадения,
-    # внутри группы — по расстоянию
-    scored.sort(key=lambda x: (not x[4], -(x[0] // 10), x[1]))
+        scored.append((round(100 * (0.8 * interest_part + 0.2 * goal_part)), d, common, c.id, same_goal,
+                       int(is_free) + int(coming), coming))
+    # Сначала те, кто ищет то же, что и вы (отношения / дружба / общение); среди них выше «Свободны сегодня»
+    # и те, кто едет в ваш город; дальше группы по 10% совпадения, внутри группы — по расстоянию
+    scored.sort(key=lambda x: (not x[4], -x[5], -(x[0] // 10), x[1]))
     top = scored[:limit]
     people = {u.id: u for u in db.scalars(select(User).where(User.id.in_([t[3] for t in top])))}
     skipped = 0
     if not top:  # лента кончилась — сколько анкет можно пролистать по второму кругу (пропущенные и лайкнутые без пары)
         skipped = len(_second_round(db, user))
     cards = []
-    for sc, d, c, oid, _ in top:
+    for sc, d, c, oid, _, _, coming in top:
         if oid in people:
             card = public_card(people[oid], sc, c, d)
             card["liked_before"] = oid in liked_before
+            card["coming"] = coming  # приедет в ваш город (trip — куда и когда)
             cards.append(card)
     return {"total": len(scored), "skipped": skipped, "cards": cards, "ads": _feed_ads(db, user), "ad_every": AD_EVERY}
 
@@ -217,10 +234,10 @@ def likes(user: User = Depends(current_user), db: Session = Depends(get_db)):
                                                              User.name != "", User.birth_date.is_not(None))).all()
         return {u.id: u for u in rows if u.age_group == user.age_group}
 
-    def card(u, at, conversation_id=None):
+    def card(u, at, conversation_id=None, comment=None):
         return {"id": u.id, "name": u.name, "age": u.years, "photo_url": photo_url(u), "verified": u.photo_verified,
                 "city": u.city if u.show_city is not False else None, "at": at.isoformat() + "Z" if at else None,
-                "conversation_id": conversation_id}
+                "conversation_id": conversation_id, "comment": comment}
 
     convs = db.scalars(select(Conversation).where(Conversation.active.is_(True),
                                                   (Conversation.user_a_id == user.id) | (Conversation.user_b_id == user.id))
@@ -228,14 +245,17 @@ def likes(user: User = Depends(current_user), db: Session = Depends(get_db)):
     pair = {c.other(user.id).id: c for c in convs}
     mine = db.execute(select(Swipe.to_user_id, Swipe.created_at).where(Swipe.from_user_id == user.id, Swipe.liked.is_(True))
                       .order_by(Swipe.created_at.desc())).all()
-    theirs = db.execute(select(Swipe.from_user_id, Swipe.created_at).where(Swipe.to_user_id == user.id, Swipe.liked.is_(True))
-                        .order_by(Swipe.created_at.desc())).all()
+    their_rows = db.scalars(select(Swipe).where(Swipe.to_user_id == user.id, Swipe.liked.is_(True))
+                            .order_by(Swipe.created_at.desc())).all()
+    theirs = [(s.from_user_id, s.created_at) for s in their_rows]
+    comments = {s.from_user_id: extras.comment_out(s) for s in their_rows}
     i_liked = {uid for uid, _ in mine}
     found = people(list(pair) + [uid for uid, _ in mine] + [uid for uid, _ in theirs])
     return {
         "mutual": [card(found[uid], c.created_at, c.id) for uid, c in pair.items() if uid in found],
         "sent": [card(found[uid], at) for uid, at in mine if uid in found and uid not in pair],
-        "received": [card(found[uid], at) for uid, at in theirs if uid in found and uid not in pair and uid not in i_liked],
+        "received": [card(found[uid], at, comment=comments.get(uid)) for uid, at in theirs
+                     if uid in found and uid not in pair and uid not in i_liked],
     }
 
 
@@ -254,6 +274,16 @@ def restart(user: User = Depends(current_user), db: Session = Depends(get_db)):
         n += 1
     db.commit()
     return {"restored": n}
+
+
+def _comments_to_chat(db: Session, conv: Conversation, swipes: list) -> None:
+    """Лайки с комментарием стали взаимными: комментарии — первые сообщения в чате (сначала тот, что был раньше)."""
+    rows = sorted((s for s in swipes if s is not None and (s.comment or "").strip()), key=lambda s: s.created_at or utcnow())
+    for s in rows:
+        db.add(Message(conversation_id=conv.id, sender_id=s.from_user_id, kind="text", text=extras.comment_message(s)))
+        conv.last_message_at = utcnow()
+    if rows:
+        db.commit()
 
 
 def _notify_match(db: Session, conv: Conversation) -> None:
@@ -286,6 +316,12 @@ def swipe(data: SwipeIn, background: BackgroundTasks, user: User = Depends(curre
         raise HTTPException(404, "Анкета больше не доступна")
     existing = db.scalar(select(Swipe).where(Swipe.from_user_id == user.id, Swipe.to_user_id == target.id))
     new_like = data.like and not (existing and existing.liked)
+    comment = " ".join((data.comment or "").split()) if data.like else ""
+    answer = ""
+    if comment and data.prompt:
+        answer = next((p["a"] for p in extras.prompts_of(target) if p["q"] == data.prompt), "")
+        if not answer:
+            raise HTTPException(409, "Этого ответа в анкете уже нет")
     if existing:
         # «Дальше» на втором круге по уже лайкнутой анкете лайк НЕ снимает — просто листаем дальше.
         # Снять лайк можно только явно: «Вернуть последнюю анкету» или в разделе «Отклики».
@@ -293,7 +329,10 @@ def swipe(data: SwipeIn, background: BackgroundTasks, user: User = Depends(curre
             existing.liked = data.like
         existing.recycled_at = None  # свайпнули на втором круге — анкета снова уходит из ленты
     else:
-        db.add(Swipe(from_user_id=user.id, to_user_id=target.id, liked=data.like))
+        existing = Swipe(from_user_id=user.id, to_user_id=target.id, liked=data.like)
+        db.add(existing)
+    if comment:  # лайк с комментарием: собеседник увидит его в «Откликах», а при паре — первым сообщением в чате
+        existing.comment, existing.comment_q, existing.comment_a = comment, (data.prompt or "") if answer else "", answer
     db.commit()
 
     if not data.like:
@@ -303,8 +342,8 @@ def swipe(data: SwipeIn, background: BackgroundTasks, user: User = Depends(curre
         select(Swipe).where(Swipe.from_user_id == target.id, Swipe.to_user_id == user.id, Swipe.liked.is_(True))
     )
     if not reverse:
-        if new_like and not target.is_bot:
-            push.notify_like(target, user.name)
+        if (new_like or comment) and not target.is_bot:
+            push.notify_like(target, user.name, comment)
         return {"match": False}
     if reverse.recycled_at is not None:  # их лайк был на втором круге — теперь пара, из ленты анкета уходит
         reverse.recycled_at = None
@@ -324,6 +363,7 @@ def swipe(data: SwipeIn, background: BackgroundTasks, user: User = Depends(curre
         is_new = False
     db.refresh(conv)
     if is_new:
+        _comments_to_chat(db, conv, [reverse, existing])
         _notify_match(db, conv)
         if target.is_bot:
             background.add_task(demo.bot_reply, conv.id, target.id, True)

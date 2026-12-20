@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from .. import face_verify, feed_index, moderation, push, storage, telegram_bot
+from .. import extras, face_verify, feed_index, moderation, push, storage, telegram_bot
 from ..cities import city_name
 from ..config import settings
 from ..database import get_db
@@ -58,6 +58,13 @@ class ProfileIn(BaseModel):
     search_city: str | None = Field(None, max_length=100)  # "" — искать по радиусу вокруг себя
     search_lat: float | None = Field(None, ge=-90, le=90)
     search_lon: float | None = Field(None, ge=-180, le=180)
+    notify_digest: bool | None = None
+    prompts: list[dict] | None = Field(None, max_length=10)  # ответы на вопросы анкеты (app/extras.py)
+    trip_city: str | None = Field(None, max_length=100)  # "" — убрать поездку
+    trip_lat: float | None = Field(None, ge=-90, le=90)
+    trip_lon: float | None = Field(None, ge=-180, le=180)
+    trip_from: date | None = None
+    trip_to: date | None = None
     accept_terms: bool | None = None  # отметил «Принимаю Пользовательское соглашение»
     consent_pd: bool | None = None  # отдельное согласие на обработку персональных данных
     consent_sexuality: bool | None = None  # отдельное согласие на сведения о сексуальности
@@ -187,6 +194,28 @@ def apply_profile(db: Session, user: User, data: ProfileIn, ip: str | None = Non
         user.notify_messages = data.notify_messages
     if data.hidden is not None:
         user.hidden = data.hidden
+    if data.notify_digest is not None:
+        user.notify_digest = data.notify_digest
+    if data.prompts is not None:
+        try:
+            user.prompts_json = json.dumps(extras.clean_prompts(data.prompts), ensure_ascii=False)
+        except ValueError as ex:
+            raise HTTPException(422, str(ex)) from None
+    if data.trip_city is not None:
+        name = data.trip_city.strip()
+        if not name:
+            user.trip_city = user.trip_lat = user.trip_lon = user.trip_from = user.trip_to = None
+        else:
+            if data.trip_lat is None or data.trip_lon is None:
+                raise HTTPException(422, "Выберите город поездки из списка")
+            if not data.trip_from or not data.trip_to:
+                raise HTTPException(422, "Укажите даты поездки")
+            try:
+                extras.check_trip(data.trip_from, data.trip_to)
+            except ValueError as ex:
+                raise HTTPException(422, str(ex)) from None
+            user.trip_city, user.trip_lat, user.trip_lon = name, data.trip_lat, data.trip_lon
+            user.trip_from, user.trip_to = data.trip_from, data.trip_to
     if data.search_city is not None:
         name = data.search_city.strip()
         if not name:
@@ -480,6 +509,27 @@ def skip_verify(user: User = Depends(current_user), db: Session = Depends(get_db
     return own_profile(user)
 
 
+class FreeIn(BaseModel):
+    on: bool
+
+
+@router.post("/free-today")
+def free_today(data: FreeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """«Свободен сегодня ☕»: на 24 часа анкета выше в ленте, её находят фильтром «Свободны сегодня»."""
+    from datetime import timedelta
+
+    user.free_until = utcnow() + timedelta(hours=extras.FREE_HOURS) if data.on else None
+    db.commit()
+    feed_index.invalidate()
+    return own_profile(user)
+
+
+@router.get("/questions")
+def questions(user: User = Depends(current_user)):
+    """Вопросы, на которые можно ответить в анкете."""
+    return {"questions": extras.QUESTIONS, "max": extras.MAX_PROMPTS, "answer_max": extras.ANSWER_MAX}
+
+
 @router.get("/cities")
 def find_city(q: str = "", scope: str = "", user: User = Depends(current_user)):
     """Поиск города: для ручного выбора геопозиции (весь мир) или города поиска в профиле (scope=vn — только Вьетнам)."""
@@ -559,6 +609,7 @@ def preview(user: User = Depends(current_user)):
         "interests": user.interests,
         "goals": user.goals,
         **identity(user),
+        **extras.extras_out(user),
         "common": [],
         "match": None,
         "distance_km": None,

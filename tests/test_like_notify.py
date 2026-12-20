@@ -5,7 +5,7 @@ from conftest import make_user
 
 def test_like_sends_bot_notice_once(monkeypatch):
     sent = []
-    monkeypatch.setattr(push, "notify_like", lambda rec, name: sent.append((rec.id, name)))
+    monkeypatch.setattr(push, "notify_like", lambda rec, name, comment="": sent.append((rec.id, name)))
     a = make_user("la@x.io", name="Аня")
     b = make_user("lb@x.io", name="Боря")
     c = make_user("lc@x.io", name="Вика")
