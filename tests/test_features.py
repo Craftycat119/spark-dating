@@ -356,7 +356,7 @@ def test_audit_hardening():
     assert r.status_code == 200 and "Disallow: /api/" in r.text
     assert "/pub" not in r.text  # картинки рассылок должны быть доступны Telegram
     assert c.get("/sitemap.xml").status_code == 404 and c.get("/wp-login.php").status_code == 404
-    assert c.get("/").status_code == 200 and c.get("/feed").status_code == 200  # страницы приложения как раньше
+    assert c.get("/").status_code == 200 and c.get("/feed").status_code == 404  # разделы приложения — только после #, прочие адреса пустые
     h = c.get("/").headers
     assert h["cross-origin-opener-policy"] == "same-origin-allow-popups" and h["cross-origin-resource-policy"] == "same-site"
     r = c.post("/api/auth/register", json={"email": "x@y.io", "password": "Secret123", "junk": "<script>"})

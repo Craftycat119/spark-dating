@@ -14,13 +14,13 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from . import assets, captcha, face_verify, telegram_bot
+from . import assets, captcha, face_verify, guard, telegram_bot
 from .config import BASE_DIR, settings
 from .ages import MIN_AGE, TEEN_GOALS
 from .legal import TERMS_VERSION
 from .interests import ADULT_ONLY_INTERESTS, GENDERS, LOOKING_FOR, MIN_INTERESTS, ORIENTATIONS, ORIENTATIONS_BY_GENDER, SURVEY, TEEN_GENDERS, ZODIAC
 from .database import get_db, init_db
-from .deps import GUEST_COOKIE, current_user, guest_from_request
+from .deps import GUEST_COOKIE, client_ip, current_user, guest_from_request
 from .models import Conversation, User
 from .realtime import set_loop
 from .seed_pets import seed_pets
@@ -316,6 +316,8 @@ async def same_origin_only(request: Request, call_next):
         if urlparse(origin).netloc not in allowed:
             from fastapi.responses import JSONResponse
 
+            guard.strike(client_ip(request), "foreign_origin", f"{origin} → {request.url.path}")
+
             return JSONResponse({"detail": "Запрос с чужого сайта отклонён"}, status_code=403)
     return await call_next(request)
 
@@ -350,6 +352,44 @@ async def security_headers(request: Request, call_next):
         h.setdefault("Strict-Transport-Security", "max-age=31536000")
     if request.url.path.startswith("/api/"):
         h.setdefault("Cache-Control", "no-store")  # личные данные из API не оседают в кэше браузера и прокси
+    return response
+
+
+def _session_user_id(token: str | None) -> int | None:
+    """Чей это вход (для штрафных очков аккаунту). Ищем только при подозрительном запросе."""
+    if not token:
+        return None
+    from .database import SessionLocal
+    from .deps import user_from_token
+
+    with SessionLocal() as db:
+        u = user_from_token(db, token)
+        return u.id if u else None
+
+
+@app.middleware("http")
+async def guard_requests(request: Request, call_next):
+    """Сторож (app/guard.py) — самый первый: заблокированный адрес не получает ничего, сканирование и атаки
+    в адресе получают пустой 404 сразу, а частые 404/429 копят штрафные очки до блокировки."""
+    from fastapi.responses import JSONResponse, Response as RawResponse
+    from starlette.concurrency import run_in_threadpool
+
+    from .deps import COOKIE_NAME
+
+    ip = client_ip(request)
+    if guard.ip_blocked(ip):
+        return JSONResponse({"detail": "Доступ ограничен"}, status_code=403)
+    path = request.url.path
+    target = path + (f"?{request.url.query}" if request.url.query else "")
+    kind = guard.classify(target)
+    if kind and guard.enabled():
+        uid = await run_in_threadpool(_session_user_id, request.cookies.get(COOKIE_NAME))
+        guard.strike(ip, kind, target[:200], user_id=uid)
+        return RawResponse(status_code=404)  # ни страницы, ни подсказок, что здесь есть
+    response = await call_next(request)
+    if response.status_code == 429 or (response.status_code == 404 and not path.startswith(("/static/", "/media/", "/api/"))):
+        uid = await run_in_threadpool(_session_user_id, request.cookies.get(COOKIE_NAME)) if response.status_code == 429 else None
+        guard.strike(ip, "rate_limit" if response.status_code == 429 else "not_found", target[:200], user_id=uid)
     return response
 
 
@@ -431,10 +471,8 @@ def robots():
 def spa(path: str):
     if path.startswith(("api/", "media/", "ws")):
         raise HTTPException(404)
-    # несуществующий файл (sitemap.xml, .env, wp-login.php…) — честный 404, а не главная страница
-    if "." in path.rsplit("/", 1)[-1]:
-        raise HTTPException(404)
-    # служебные пути (/.git/config, /.ssh/id_rsa, /.aws/credentials) — тоже 404, а не главная страница
-    if any(part.startswith(".") for part in path.split("/")):
+    # Приложение живёт на одной странице «/» (разделы — после #). Любой другой адрес (/.git/config, /.env,
+    # /wp-login.php, /backup…) — честный 404 без содержимого: по строке браузера ничего не найти
+    if path.strip("/"):
         raise HTTPException(404)
     return HTMLResponse(assets.page("index.html", "js/app.js"), headers=PAGE_HEADERS)

@@ -164,3 +164,13 @@ dl.kv dd { margin: 0; word-break: break-word; }
 .age-review b { font-size: 16px; }
 .age-review p { margin: 6px 0 10px; }
 .age-tabs .review-tab span:not(:empty) { color: var(--orange, #ff5b1f); font-weight: 700; }
+
+/* Блокировки */
+.blocks-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 20px; max-width: 900px; }
+.bl-form { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.bl-form h3 { margin: 0 0 4px; }
+.bl-form .btn { align-self: flex-start; }
+.bl-table tbody tr { cursor: default; }
+.bl-table tbody tr[data-uid] { cursor: pointer; }
+.bl-table code { font-size: 13px; }
+.bl-table td.muted.small { white-space: nowrap; }

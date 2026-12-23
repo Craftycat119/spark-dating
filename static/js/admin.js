@@ -47,7 +47,7 @@ function route() {
   closeDrawer();
   // раздел по адресу; неизвестный — «Обзор». (Раньше «?? overview()» срабатывал и после разделов,
   // которые ничего не возвращают, — «Рассылка» сразу затиралась «Обзором»)
-  const view = { overview, users, chats: readChats ? chats : null, mail, support, animals, feedads, guests }[name];
+  const view = { overview, users, chats: readChats ? chats : null, mail, support, animals, feedads, guests, blocks }[name];
   if (view) view(arg); else overview();
 }
 
@@ -406,7 +406,12 @@ async function openUser(id) {
   $$(".conv-row", drawer).forEach((r) => (r.onclick = () => openConversation(Number(r.dataset.id))));
   $("[data-ban]", drawer).onclick = async () => {
     try {
-      await api.post(`/api/admin/users/${id}/ban`, { banned: !u.is_banned });
+      let reason = "";
+      if (!u.is_banned) {
+        reason = prompt("За что блокируем? (видно только администрации, можно оставить пустым)", "");
+        if (reason === null) return;
+      }
+      await api.post(`/api/admin/users/${id}/ban`, { banned: !u.is_banned, reason });
       toast(u.is_banned ? "Пользователь разблокирован" : "Пользователь заблокирован");
       openUser(id); loadUsers();
     } catch (e) { toast(e.message, { error: true }); }
@@ -1263,4 +1268,92 @@ async function loadCommunity() {
   };
   $("[data-post]", box).onclick = () => post(false);
   $("[data-post-pin]", box).onclick = () => post(true);
+}
+
+
+// ---------- Блокировки ----------
+const when = (iso) => (iso ? new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+
+async function blocks() {
+  view.innerHTML = `<h1>Блокировки</h1>
+    <p class="muted">Заблокированный аккаунт выходит со всех устройств и не может войти снова, его анкета пропадает из ленты.
+      Заблокированный адрес не получает от сервера ничего — ни сайта, ни мини-приложения.
+      Сторож блокирует сам: адрес — на сутки за сканирование и атаки, аккаунт — до вашего решения. Обо всём бот сразу пишет администрации.</p>
+    <div class="blocks-forms">
+      <form class="bl-form" data-user-form>
+        <h3>Заблокировать аккаунт</h3>
+        <label class="field"><span>Номер анкеты, почта или @username</span><input class="input" name="query" required maxlength="200" placeholder="#123, mail@example.com или @name"></label>
+        <label class="field"><span>Причина (видит только администрация)</span><input class="input" name="reason" maxlength="300" placeholder="Например: спам, оскорбления"></label>
+        <button class="btn danger">Заблокировать</button>
+      </form>
+      <form class="bl-form" data-ip-form>
+        <h3>Заблокировать адрес</h3>
+        <label class="field"><span>IP-адрес</span><input class="input" name="ip" required maxlength="64" placeholder="1.2.3.4"></label>
+        <label class="field"><span>Причина</span><input class="input" name="reason" maxlength="300" placeholder="Например: подбор паролей"></label>
+        <label class="field"><span>Срок</span><select class="input" name="hours">
+          <option value="24">Сутки</option><option value="168">Неделя</option><option value="720">Месяц</option><option value="">Навсегда</option></select></label>
+        <button class="btn danger">Заблокировать</button>
+      </form>
+    </div>
+    <div data-blocks><p class="muted">Загрузка…</p></div>`;
+  $("[data-user-form]", view).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api.post("/api/admin/blocks/user", { query: f.query.value, reason: f.reason.value });
+      toast("Аккаунт заблокирован"); f.reset(); loadBlocks();
+    } catch (ex) { toast(ex.message, { error: true }); }
+  };
+  $("[data-ip-form]", view).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api.post("/api/admin/blocks/ip", { ip: f.ip.value, reason: f.reason.value, hours: f.hours.value ? Number(f.hours.value) : null });
+      toast("Адрес заблокирован"); f.reset(); loadBlocks();
+    } catch (ex) { toast(ex.message, { error: true }); }
+  };
+  loadBlocks();
+}
+
+async function loadBlocks() {
+  const box = $("[data-blocks]", view);
+  if (!box) return;
+  let d;
+  try { d = await api.get("/api/admin/blocks"); } catch (ex) { box.innerHTML = `<p class="error-text">${esc(ex.message)}</p>`; return; }
+  const userRows = d.users.map((u) => `<tr data-uid="${u.id}">
+      <td>${u.photo_url ? `<img src="${esc(u.photo_url)}" alt="">` : ""}</td>
+      <td><b>${esc(u.name || "Без имени")}</b> <span class="muted small">#${u.id}</span><br>
+        <span class="muted small">${esc([u.email, u.telegram_username ? "@" + u.telegram_username : ""].filter(Boolean).join(" · "))}</span></td>
+      <td>${u.auto ? '<span class="tag warn">Сторож</span>' : '<span class="tag">Администратор</span>'} ${esc(u.reason)}</td>
+      <td class="muted small">${when(u.banned_at)}</td>
+      <td><button class="btn quiet" data-unban-user="${u.id}">Разблокировать</button></td></tr>`).join("");
+  const ipRows = d.ips.map((r) => `<tr>
+      <td><code>${esc(r.ip)}</code></td>
+      <td>${r.auto ? '<span class="tag warn">Сторож</span>' : '<span class="tag">Администратор</span>'} ${esc(r.reason)}</td>
+      <td class="muted small">${when(r.created_at)}</td>
+      <td class="small">${r.active ? (r.until ? `до ${when(r.until)}` : "навсегда") : '<span class="muted">срок истёк</span>'}</td>
+      <td><button class="btn quiet" data-unban-ip="${r.id}">Разблокировать</button></td></tr>`).join("");
+  const evRows = d.events.map((e) => `<tr>
+      <td class="muted small">${when(e.at)}</td><td>${esc(e.kind)}</td><td><code>${esc(e.ip)}</code></td>
+      <td class="small">${e.user_id ? `#${e.user_id} ` : ""}${esc(e.detail)}</td>
+      <td>${e.ip ? `<button class="btn quiet" data-ban-ip="${esc(e.ip)}">Заблокировать адрес</button>` : ""}</td></tr>`).join("");
+  box.innerHTML = `${d.guard ? "" : '<p class="error-text">Сторож выключен (GUARD=0): автоматических блокировок нет.</p>'}
+    <h2 style="margin-top:32px">Аккаунты <span class="muted small">${d.users.length}</span></h2>
+    ${d.users.length ? `<table class="grid bl-table"><thead><tr><th></th><th>Кто</th><th>Причина</th><th>Когда</th><th></th></tr></thead><tbody>${userRows}</tbody></table>` : '<p class="muted">Заблокированных аккаунтов нет.</p>'}
+    <h2 style="margin-top:32px">Адреса <span class="muted small">${d.ips.length}</span></h2>
+    ${d.ips.length ? `<table class="grid bl-table"><thead><tr><th>Адрес</th><th>Причина</th><th>Когда</th><th>Срок</th><th></th></tr></thead><tbody>${ipRows}</tbody></table>` : '<p class="muted">Заблокированных адресов нет.</p>'}
+    <h2 style="margin-top:32px">Подозрительные события <span class="muted small">последние ${d.events.length}, с момента перезапуска сервера</span></h2>
+    ${d.events.length ? `<table class="grid bl-table"><thead><tr><th>Когда</th><th>Что</th><th>Адрес</th><th>Подробности</th><th></th></tr></thead><tbody>${evRows}</tbody></table>` : '<p class="muted">Пока тихо.</p>'}`;
+  $$("[data-unban-user]", box).forEach((b) => (b.onclick = async (e) => {
+    e.stopPropagation();
+    try { await api.post(`/api/admin/users/${b.dataset.unbanUser}/ban`, { banned: false }); toast("Аккаунт разблокирован"); loadBlocks(); } catch (ex) { toast(ex.message, { error: true }); }
+  }));
+  $$("tr[data-uid]", box).forEach((r) => (r.onclick = () => openUser(Number(r.dataset.uid))));
+  $$("[data-unban-ip]", box).forEach((b) => (b.onclick = async () => {
+    try { await api.del(`/api/admin/blocks/ip/${b.dataset.unbanIp}`); toast("Адрес разблокирован"); loadBlocks(); } catch (ex) { toast(ex.message, { error: true }); }
+  }));
+  $$("[data-ban-ip]", box).forEach((b) => (b.onclick = async () => {
+    if (!(await confirmDialog(`Заблокировать адрес ${b.dataset.banIp} на сутки?`, "Заблокировать"))) return;
+    try { await api.post("/api/admin/blocks/ip", { ip: b.dataset.banIp, reason: "заблокирован администратором по журналу", hours: 24 }); toast("Адрес заблокирован"); loadBlocks(); } catch (ex) { toast(ex.message, { error: true }); }
+  }));
 }

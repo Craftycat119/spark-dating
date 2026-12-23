@@ -151,8 +151,12 @@ class Settings:
 
     # Демо-версия без регистрации (боты). Выключена: кнопок нет, вход в демо закрыт. Включить: DEMO_ENABLED=1
     demo_enabled: bool = _bool("DEMO_ENABLED", False)
-    # COFI только в Telegram: сайт в браузере закрыт, вход по почте — только для администраторов (админ-панель)
-    telegram_only: bool = _bool("TELEGRAM_ONLY", True)
+    # COFI только в Telegram (1): сайт в браузере закрыт, вход по почте — только для администраторов (админ-панель)
+    telegram_only: bool = _bool("TELEGRAM_ONLY", False)
+    # Сторож (app/guard.py): блокировка адресов и аккаунтов за подозрительную активность. 0 — выключить
+    guard_enabled: bool = _bool("GUARD", True)
+    # Адреса, которые сторож никогда не блокирует (например, ваш домашний): через запятую
+    security_allow_ips: list[str] = field(default_factory=lambda: _list("SECURITY_ALLOW_IPS"))
     # Пауза перед ответом бота в демо, секунды
     demo_reply_delay: float = float(os.environ.get("DEMO_REPLY_DELAY", "2.5"))
 

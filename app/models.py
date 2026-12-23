@@ -127,6 +127,8 @@ class User(Base):
 
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     is_banned: Mapped[bool] = mapped_column(Boolean, default=False)
+    ban_reason: Mapped[str] = mapped_column(Text, default="")  # за что заблокирован (видно в админке «Блокировки»)
+    banned_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, index=True)  # гость демо-режима
     is_bot: Mapped[bool] = mapped_column(Boolean, default=False, index=True)  # анкета-бот для демо
 
@@ -495,4 +497,17 @@ class FeedAd(Base):
     views: Mapped[int] = mapped_column(Integer, default=0)
     clicks: Mapped[int] = mapped_column(Integer, default=0)
     opens: Mapped[int] = mapped_column(Integer, default=0)  # сколько раз раскрыли подробности
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IpBan(Base):
+    """Заблокированный адрес: с него не открывается ни сайт, ни API (app/guard.py)."""
+
+    __tablename__ = "ip_bans"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ip: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)  # заблокировал сторож, а не администратор
+    until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # None — навсегда
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

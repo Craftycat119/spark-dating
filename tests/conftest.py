@@ -14,6 +14,7 @@ os.environ["LOGIN_EMAIL_CODE"] = "1"  # вход с кодом из письма
 os.environ["CALLS_ENABLED"] = "1"  # звонки тестируем включёнными; выключенный режим — в test_security.py
 os.environ["CAPTCHA"] = "off"  # проверку на робота тестируем отдельно (test_captcha.py)
 os.environ["TELEGRAM_ONLY"] = "0"  # сайт по почте тестируем открытым; закрытый — test_telegram_only.py
+os.environ["GUARD"] = "0"  # сторож в общих тестах выключен (один «адрес» на все тесты); включённый — test_guard.py
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

@@ -462,6 +462,15 @@ def handle_update(upd: dict) -> list[tuple[str, dict]]:
             if m := cb.get("message"):
                 calls.append(("editMessageText", {"chat_id": m["chat"]["id"], "message_id": m["message_id"], "text": reply}))
             return calls
+        if action in ("gip", "gus"):  # сторож: «Разблокировать адрес / аккаунт»
+            from . import guard
+
+            reply = guard.handle_callback(action, token, frm.get("id"))
+            calls.append(("answerCallbackQuery", {"callback_query_id": cb["id"]}))
+            if m := cb.get("message"):
+                calls.append(("editMessageText", {"chat_id": m["chat"]["id"], "message_id": m["message_id"],
+                                                  "text": (m.get("text") or "") + "\n\n" + reply}))
+            return calls
         if action == "callno":  # «Отклонить» на звонке
             from . import push
 

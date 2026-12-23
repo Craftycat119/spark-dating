@@ -13,4 +13,6 @@ if __name__ == "__main__":
         port=port,
         reload=os.environ.get("RELOAD", "0") == "1",
         proxy_headers=True,
+        server_header=False,  # не сообщаем, на чём работает сервер
+        date_header=False,
     )

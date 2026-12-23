@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import captcha, demo, emailer, security_log, telegram_bot
+from .. import captcha, demo, emailer, guard, security_log, telegram_bot
 from ..config import settings
 from ..database import get_db
 from ..deps import COOKIE_NAME, client_ip, current_user, start_session
@@ -110,7 +110,7 @@ def _issue_code(db: Session, email: str, purpose: str, request: Request) -> dict
     return result
 
 
-def _check_code(db: Session, email: str, code: str, purpose: str) -> None:
+def _check_code(db: Session, email: str, code: str, purpose: str, ip: str = "") -> None:
     rec = db.scalar(
         select(EmailCode)
         .where(EmailCode.email == email, EmailCode.purpose == purpose, EmailCode.used.is_(False))
@@ -123,6 +123,7 @@ def _check_code(db: Session, email: str, code: str, purpose: str) -> None:
     rec.attempts += 1
     if rec.code_hash != hash_secret(code.strip()):
         db.commit()
+        guard.strike(ip, "code_fail", f"{purpose}: {email}")
         raise HTTPException(400, "Неверный код")
     rec.used = True
     db.commit()
@@ -195,7 +196,7 @@ def verify_email(data: CodeIn, request: Request, response: Response, db: Session
     if not user:
         raise HTTPException(404, "Аккаунт не найден")
     _web_closed(email, user)
-    _check_code(db, email, data.code, "verify")
+    _check_code(db, email, data.code, "verify", client_ip(request))
     user.email_verified = True
     db.commit()
     start_session(db, user, request, response)
@@ -208,11 +209,16 @@ def login(data: Credentials, request: Request, response: Response, db: Session =
     hit(f"login:email:{normalize_email(data.email)}", 10, 900)  # подбор пароля к одной почте с разных адресов
     captcha.require(data.captcha_id, data.captcha, client_ip(request))
     email = normalize_email(data.email)
+    if wait := guard.account_locked(email):
+        raise HTTPException(429, f"Вход по паролю в этот аккаунт временно закрыт из-за попыток подбора. "
+                                 f"Попробуйте через {max(1, wait // 60)} мин или войдите через Telegram")
     user = db.scalar(select(User).where(User.email == email))
     ok = verify_password(data.password, (user.password_hash if user else None) or DUMMY_HASH)  # одинаковое время для любой почты
     if not user or not ok:
         security_log.event("неудачный вход", client_ip(request), email)
+        guard.login_failed(client_ip(request), email, user)
         raise HTTPException(401, "Неверная почта или пароль")
+    guard.login_ok(email)
     _web_closed(email, user)
     if user.is_banned:
         raise HTTPException(403, "Аккаунт заблокирован")
@@ -228,6 +234,8 @@ def login(data: Credentials, request: Request, response: Response, db: Session =
             user.is_admin = True
         reset(f"login:email:{email}")
         start_session(db, user, request, response)
+        if user.is_admin:
+            guard.admin_login(user, client_ip(request), "почта и пароль")
         return own_profile(user)
     # Пароль верный — но входим только по коду из письма: даже зная пароль, без доступа к почте не войти
     security_log.event("вход: пароль верный, отправлен код", client_ip(request), email)
@@ -265,7 +273,7 @@ def login_verify(data: CodeIn, request: Request, response: Response, db: Session
     if not user:
         raise HTTPException(400, "Неверный код")
     _web_closed(email, user)
-    _check_code(db, email, data.code, "login")
+    _check_code(db, email, data.code, "login", client_ip(request))
     if user.is_banned:
         raise HTTPException(403, "Аккаунт заблокирован")
     if email in settings.admin_emails and not user.is_admin:
@@ -273,6 +281,8 @@ def login_verify(data: CodeIn, request: Request, response: Response, db: Session
     reset(f"login:email:{email}")
     security_log.event("вход по коду из письма", client_ip(request), email)
     start_session(db, user, request, response)
+    if user.is_admin:
+        guard.admin_login(user, client_ip(request), "пароль и код из письма")
     return own_profile(user)
 
 
@@ -299,7 +309,7 @@ def reset_password(data: ResetIn, request: Request, response: Response, db: Sess
     if not user:
         raise HTTPException(400, "Неверный код")
     _web_closed(email, user)
-    _check_code(db, email, data.code, "reset")
+    _check_code(db, email, data.code, "reset", client_ip(request))
     user.password_hash = hash_password(data.password)
     for s in db.scalars(select(AuthSession).where(AuthSession.user_id == user.id)):
         db.delete(s)

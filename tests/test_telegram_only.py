@@ -52,4 +52,4 @@ def test_hidden_paths_are_404():
     c = new_client()
     for path in ("/.git/config", "/.ssh/id_rsa", "/.aws/credentials", "/x/.env"):
         assert c.get(path).status_code == 404, path
-    assert c.get("/feed").status_code == 200
+    assert c.get("/").status_code == 200 and c.get("/feed").status_code == 404  # разделы — только после #

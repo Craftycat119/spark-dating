@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import feed_index, push, storage
+from .. import feed_index, guard, push, storage
 from ..onboarding import LABELS, ORDER, STEPS, step_of
 from ..config import settings
 from ..interests import GENDERS, INTERESTS, LOOKING_FOR, ORIENTATIONS
@@ -75,6 +75,8 @@ def user_row(u: User) -> dict:
                      "bio": _iso(u.consent_bio_at), "sexuality": _iso(u.consent_sexuality_at), "ip": u.consent_ip},
         "is_admin": u.is_admin,
         "is_banned": u.is_banned,
+        "ban_reason": u.ban_reason or "",
+        "banned_at": _iso(u.banned_at),
         "is_demo": u.is_demo,
         "is_bot": u.is_bot,
     }
@@ -82,6 +84,7 @@ def user_row(u: User) -> dict:
 
 class BanIn(BaseModel):
     banned: bool
+    reason: str = Field("", max_length=300)
 
 
 class BroadcastIn(BaseModel):
@@ -346,9 +349,12 @@ def ban(user_id: int, data: BanIn, admin: User = Depends(admin_user), db: Sessio
     u = _get_user(db, user_id)
     if u.id == admin.id:
         raise HTTPException(400, "Нельзя заблокировать себя")
-    u.is_banned = data.banned
     db.commit()
-    feed_index.invalidate()
+    if data.banned:
+        guard.ban_user(u.id, data.reason.strip() or "заблокирован администратором")
+    else:
+        guard.unban_user(u.id)
+    db.refresh(u)
     return user_row(u)
 
 
@@ -1211,3 +1217,76 @@ def feed_ad_delete(ad_id: int, _: User = Depends(admin_user), db: Session = Depe
     db.delete(ad)
     db.commit()
     return {"status": "ok"}
+
+
+# ---------- Блокировки: аккаунты и адреса (сторож — app/guard.py) ----------
+
+class IpBanIn(BaseModel):
+    ip: str = Field(..., min_length=2, max_length=64)
+    reason: str = Field("", max_length=300)
+    hours: int | None = Field(None, ge=1, le=24 * 365)  # None — навсегда
+
+
+class UserBanIn(BaseModel):
+    query: str = Field(..., min_length=1, max_length=200)  # номер анкеты, почта или @username в Telegram
+    reason: str = Field("", max_length=300)
+
+
+@router.get("/blocks")
+def blocks(admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    from ..models import IpBan
+
+    users = db.scalars(select(User).where(User.is_banned.is_(True)).order_by(User.banned_at.desc().nulls_last(), User.id.desc()).limit(500)).all()
+    ips = db.scalars(select(IpBan).order_by(IpBan.created_at.desc()).limit(500)).all()
+    now = utcnow()
+    return {
+        "users": [{"id": u.id, "name": u.name, "email": u.email, "telegram_username": u.telegram_username, "photo_url": photo_url(u),
+                   "reason": u.ban_reason or "", "banned_at": _iso(u.banned_at), "auto": (u.ban_reason or "").startswith("Автоматически")}
+                  for u in users],
+        "ips": [guard.ip_ban_out(r) | {"active": r.until is None or r.until > now} for r in ips],
+        "events": guard.events_out(),
+        "guard": guard.enabled(),
+    }
+
+
+@router.post("/blocks/ip")
+def block_ip(data: IpBanIn, admin: User = Depends(admin_user)):
+    import ipaddress
+
+    ip = data.ip.strip()
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        raise HTTPException(422, "Это не похоже на IP-адрес") from None
+    row = guard.ban_ip(ip, data.reason.strip() or "заблокирован администратором", hours=data.hours)
+    if not row:
+        raise HTTPException(400, "Этот адрес в списке доверенных (SECURITY_ALLOW_IPS или сам сервер) — его не заблокировать")
+    return row
+
+
+@router.delete("/blocks/ip/{ban_id}")
+def unblock_ip(ban_id: int, admin: User = Depends(admin_user)):
+    if not guard.unban_ip(ban_id):
+        raise HTTPException(404, "Блокировка не найдена")
+    return {"ok": True}
+
+
+@router.post("/blocks/user")
+def block_user(data: UserBanIn, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    q = data.query.strip()
+    if q.startswith("#"):
+        q = q[1:]
+    if q.isdigit():
+        u = db.get(User, int(q))
+    elif "@" in q and not q.startswith("@"):
+        u = db.scalar(select(User).where(User.email == q.lower()))
+    else:
+        u = db.scalar(select(User).where(func.lower(User.telegram_username) == q.lstrip("@").lower()))
+    if not u or u.is_bot:
+        raise HTTPException(404, "Анкета не найдена: укажите номер, почту или @username в Telegram")
+    if u.id == admin.id:
+        raise HTTPException(400, "Нельзя заблокировать себя")
+    if u.is_banned:
+        raise HTTPException(409, "Эта анкета уже заблокирована")
+    guard.ban_user(u.id, data.reason.strip() or "заблокирован администратором")
+    return {"ok": True, "id": u.id}
