@@ -1385,3 +1385,7 @@ html { overflow-x: hidden; max-width: 100%; }
 .btns .comment-like svg, .btns .comment-like .ph { font-size: 24px; }
 @media (max-height: 820px) { .feed .btns .comment-like { width: 50px; height: 50px; margin-top: 4px; } }
 .prompt-edit [data-del] { flex: none; }
+/* сайт закрыт: COFI только в Telegram */
+.closed-hero .hero-copy { gap: 14px; }
+.closed-cta { margin-top: 8px; max-width: 360px; }
+.closed-hero .hero-foot { flex-wrap: wrap; row-gap: 8px; }

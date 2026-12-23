@@ -128,8 +128,21 @@ def _check_code(db: Session, email: str, code: str, purpose: str) -> None:
     db.commit()
 
 
+TG_ONLY = "COFI работает только в Telegram. Откройте бота и нажмите «Открыть COFI»"
+
+
+def _web_closed(email: str | None = None, user: User | None = None) -> None:
+    """Сайт закрыт (TELEGRAM_ONLY): по почте входят только администраторы — в админ-панель."""
+    if not settings.telegram_only:
+        return
+    if (user is not None and user.is_admin) or (email and email in settings.admin_emails):
+        return
+    raise HTTPException(403, TG_ONLY)
+
+
 @router.post("/register")
 def register(data: Credentials, request: Request, db: Session = Depends(get_db)):
+    _web_closed()
     by_ip(request, "register", 10, 3600)
     captcha.require(data.captcha_id, data.captcha, client_ip(request))
     email = normalize_email(data.email)
@@ -165,6 +178,7 @@ def register(data: Credentials, request: Request, db: Session = Depends(get_db))
 
 @router.post("/resend-code")
 def resend_code(data: EmailOnly, request: Request, db: Session = Depends(get_db)):
+    _web_closed()
     by_ip(request, "resend", 10, 3600)
     email = normalize_email(data.email)
     user = db.scalar(select(User).where(User.email == email))
@@ -180,6 +194,7 @@ def verify_email(data: CodeIn, request: Request, response: Response, db: Session
     user = db.scalar(select(User).where(User.email == email))
     if not user:
         raise HTTPException(404, "Аккаунт не найден")
+    _web_closed(email, user)
     _check_code(db, email, data.code, "verify")
     user.email_verified = True
     db.commit()
@@ -198,6 +213,7 @@ def login(data: Credentials, request: Request, response: Response, db: Session =
     if not user or not ok:
         security_log.event("неудачный вход", client_ip(request), email)
         raise HTTPException(401, "Неверная почта или пароль")
+    _web_closed(email, user)
     if user.is_banned:
         raise HTTPException(403, "Аккаунт заблокирован")
     if not user.email_verified:
@@ -248,6 +264,7 @@ def login_verify(data: CodeIn, request: Request, response: Response, db: Session
     user = db.scalar(select(User).where(User.email == email))
     if not user:
         raise HTTPException(400, "Неверный код")
+    _web_closed(email, user)
     _check_code(db, email, data.code, "login")
     if user.is_banned:
         raise HTTPException(403, "Аккаунт заблокирован")
@@ -265,7 +282,7 @@ def forgot_password(data: EmailOnly, request: Request, db: Session = Depends(get
     captcha.require(data.captcha_id, data.captcha, client_ip(request))
     email = normalize_email(data.email)
     user = db.scalar(select(User).where(User.email == email))
-    if user and user.email_verified:
+    if user and user.email_verified and (not settings.telegram_only or user.is_admin or email in settings.admin_emails):
         return _issue_code(db, email, "reset", request)
     # Не раскрываем, есть ли такой аккаунт
     return {"status": "code_sent", "email": email}
@@ -281,6 +298,7 @@ def reset_password(data: ResetIn, request: Request, response: Response, db: Sess
     user = db.scalar(select(User).where(User.email == email))
     if not user:
         raise HTTPException(400, "Неверный код")
+    _web_closed(email, user)
     _check_code(db, email, data.code, "reset")
     user.password_hash = hash_password(data.password)
     for s in db.scalars(select(AuthSession).where(AuthSession.user_id == user.id)):
@@ -298,6 +316,7 @@ class TelegramPoll(BaseModel):
 def telegram_start(request: Request):
     """Начать вход через бота: ссылка t.me/<бот>?start=login_<токен>."""
     by_ip(request, "tg-start", 20, 600)
+    _web_closed()
     if not settings.telegram_bot_token or not telegram_bot.bot_username():
         raise HTTPException(503, "Вход через Telegram не настроен: администратору нужно указать TELEGRAM_BOT_TOKEN в .env")
     return telegram_bot.new_login(_device_label(request.headers.get("user-agent", "")))
@@ -305,6 +324,7 @@ def telegram_start(request: Request):
 
 @router.post("/telegram/poll")
 def telegram_poll(data: TelegramPoll, request: Request, response: Response, db: Session = Depends(get_db)):
+    _web_closed()
     p = telegram_bot.take_login(data.token)
     if not p:
         raise HTTPException(410, "Ссылка для входа устарела, нажмите «Войти через Telegram» ещё раз")
@@ -397,7 +417,7 @@ class DemoIn(BaseModel):
 @router.post("/demo")
 def demo_login(request: Request, response: Response, data: DemoIn | None = None, db: Session = Depends(get_db)):
     """Вход в демо без регистрации: готовая анкета и анкеты-боты рядом («Знакомства» 18+ или «Дружба» до 18 лет)."""
-    if not settings.demo_enabled:
+    if not settings.demo_enabled or settings.telegram_only:
         raise HTTPException(404, "Демо-версия отключена")
     by_ip(request, "demo", 15, 3600)
     guest = demo.create_guest(db, client_ip(request), request.headers.get("user-agent", ""), teen=bool(data and data.teen))

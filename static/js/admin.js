@@ -28,7 +28,7 @@ async function boot() {
     adminTz = h === 0 ? "UTC" : `Etc/GMT${h > 0 ? "-" : "+"}${Math.abs(h)}`; // у Etc/GMT знак наоборот: GMT-7 = UTC+7
     catalog = cfg.survey.slice(1).flatMap((q) => q.options);
   } catch {
-    view.innerHTML = `<h1>Нет доступа</h1><p class="muted">Войдите в приложение под аккаунтом администратора.</p><p style="margin-top:16px"><a class="btn" href="/">Войти</a></p>`;
+    view.innerHTML = `<h1>Нет доступа</h1><p class="muted">Войдите в приложение под аккаунтом администратора.</p><p style="margin-top:16px"><a class="btn" href="/#/admin-login">Войти</a></p>`;
     $(".rail nav").hidden = true;
     return;
   }

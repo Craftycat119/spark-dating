@@ -250,7 +250,7 @@ function openTgMenu() {
   // меню выпадает из правого верхнего угла — прямо под кнопкой ⋯ Telegram, откуда его вызвали
   const el = h(`<div class="tg-menu" role="dialog" aria-label="Меню COFI">
     <div class="tg-drop" role="menu">
-      <button class="tg-item main" role="menuitem" data-a="browser">${icons.globe}<span>Открыть в браузере</span></button>
+      ${state.config?.telegram_only ? "" : `<button class="tg-item main" role="menuitem" data-a="browser">${icons.globe}<span>Открыть в браузере</span></button>`}
       ${canShortcut() ? `<button class="tg-item" role="menuitem" data-a="home">${icons.phoneApp}<span>Ярлык на экран</span></button>` : ""}
       ${state.me ? `<a class="tg-item" role="menuitem" href="#/settings" data-a="settings">${icons.user}<span>Профиль и настройки</span></a>` : ""}
       ${state.me ? `<a class="tg-item" role="menuitem" href="#/support" data-a="support">${icons.headset}<span>Поддержка</span></a>` : ""}
@@ -371,6 +371,37 @@ function onboardingStep(me) {
 
 let nextAuthMode = "login"; // какую вкладку открыть на экране входа при следующем показе
 
+/** Открыто ли внутри Telegram (мини-приложение). */
+const inTelegram = () => !!(tgInitData || telegramInitData());
+/** Сайт закрыт (TELEGRAM_ONLY) и открыт в браузере не администратором. */
+const webClosed = () => !!state.config?.telegram_only && !inTelegram() && !state.me?.is_admin;
+const botLink = (start = "home") => (state.config.telegram_bot_username
+  ? `https://t.me/${encodeURIComponent(state.config.telegram_bot_username)}?startapp=${start}` : "");
+
+/** Заглушка в браузере: COFI теперь только в Telegram. */
+function renderClosed() {
+  const link = botLink();
+  const root = screen(`
+    <section class="hero3d closed-hero">
+      <div class="stage" aria-hidden="true">${wordmark("COFI")}</div>
+      <span class="brand">cofi<sup>°</sup></span>
+      <button class="icon-btn theme-toggle" aria-label="Сменить тему">${themeIcon()}</button>
+      <div class="hero-copy">
+        <h1>COFI теперь живёт в Telegram</h1>
+        <p>Знакомства и дружба по общим интересам — прямо в Telegram. Без почты и паролей: откройте бота и нажмите «Открыть COFI».</p>
+        ${link ? `<a class="btn tg block closed-cta" href="${esc(link)}" target="_blank" rel="noopener">${icons.send} Открыть COFI в Telegram</a>` : ""}
+        <div class="hero-foot"><a href="#/legal/terms">Соглашение</a><a href="#/legal/privacy">Персональные данные</a><a href="#/admin-login">Вход для администратора</a>
+          <span class="lang-pick" translate="no">${[["ru", "RU"], ["uk", "UK"], ["en", "EN"]].map(([k, l]) => `<button class="lang-toggle${getLang() === k ? " on" : ""}" data-lang-set="${k}" aria-pressed="${getLang() === k}">${l}</button>`).join("")}</span></div>
+      </div>
+    </section>`, { nav: false, cls: "auth closed" });
+  mount3d($(".stage", root), "knot");
+  $$("[data-lang-set]", root).forEach((b) => (b.onclick = () => { if (b.dataset.langSet !== getLang()) { setLang(b.dataset.langSet); rerender(); } }));
+  $(".theme-toggle", root).onclick = (e) => {
+    setTheme(resolvedTheme() === "light" ? "dark" : "light");
+    e.currentTarget.innerHTML = themeIcon();
+  };
+}
+
 let renderHash = null; // какой экран сейчас рисуется: поздний ответ сервера для прежнего экрана не рисуется поверх
 
 function route() {
@@ -378,6 +409,11 @@ function route() {
   closeChat();
   $(".profile-view")?.remove();
   const page = currentHash().split("/")[1];
+  // COFI только в Telegram: в обычном браузере — заглушка (документы и вход администратора остаются)
+  if (webClosed() && page !== "terms" && page !== "legal") {
+    if (page === "admin-login") return renderAuth("login");
+    return renderClosed();
+  }
   if (page === "guide") return showGuide();
   if (page === "terms") return renderTerms({ screen, go });
   if (page === "legal") return renderTerms({ screen, go, doc: currentHash().split("/")[2] });
@@ -521,13 +557,18 @@ document.addEventListener("click", (e) => {
 });
 
 function renderAuth(mode = "login") {
+  const tgOnly = !!state.config.telegram_only;
+  const adminOnly = tgOnly && !inTelegram(); // браузер: по почте входит только администратор
+  const tgButtonOnly = tgOnly && inTelegram(); // мини-приложение: вход только через Telegram
+  if (adminOnly) mode = "login";
   const sheet = `
     <div class="panel stack sheet">
-      <div class="tabs" role="tablist">
+      ${adminOnly ? `<h2 style="margin:0">Вход для администратора</h2><p class="hint" style="margin-top:-6px">Пользователи входят в COFI только через Telegram</p>` : ""}
+      <div class="tabs" role="tablist" ${adminOnly || tgButtonOnly ? "hidden" : ""}>
         <button role="tab" data-mode="login" class="${mode === "login" ? "on" : ""}">Вход</button>
         <button role="tab" data-mode="register" class="${mode === "register" ? "on" : ""}">Регистрация</button>
       </div>
-      <form class="stack" novalidate>
+      <form class="stack" novalidate ${tgButtonOnly ? "hidden" : ""}>
         <label class="field"><span>Почта</span><input class="input" type="email" name="email" autocomplete="email" required></label>
         <label class="field"><span>Пароль</span><span class="pw-wrap"><input class="input" type="password" name="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" required>${pwEye()}</span></label>
         ${mode === "register" ? `<ul class="checklist" id="pw-rules">
@@ -538,9 +579,10 @@ function renderAuth(mode = "login") {
         ${mode === "register" ? `<p class="auth-legal">COFI в режиме бесплатного тестирования. Знакомства с 18 лет, с 14 до 17 только «Дружба». Создавая аккаунт, вы принимаете <a href="#/legal/terms" data-doc="terms">Пользовательское соглашение</a> и <a href="#/legal/rules" data-doc="rules">Правила</a></p>` : ""}
         ${mode === "login" ? `<button type="button" class="link" id="forgot" style="align-self:flex-start">Забыли пароль?</button>` : ""}
       </form>
-      <div class="divider">или</div>
-      <button type="button" class="btn tg block" id="tg-login">${icons.send} Войти через Telegram</button>
-      <p class="hint" style="text-align:center">Через Telegram почта и пароль не нужны, только подтверждение фото.</p>
+      <div class="divider" ${tgOnly ? "hidden" : ""}>или</div>
+      <button type="button" class="btn tg block" id="tg-login" ${adminOnly ? "hidden" : ""}>${icons.send} Войти через Telegram</button>
+      <p class="hint" style="text-align:center" ${adminOnly ? "hidden" : ""}>${tgButtonOnly ? "Почта и пароль не нужны — Telegram подтвердит, что это вы" : "Через Telegram почта и пароль не нужны, только подтверждение фото."}</p>
+      ${adminOnly ? `<a class="help-link" href="#/">${icons.back} Назад</a>` : ""}
       <a class="help-link" href="#/help">${icons.headset} Не получается войти? Напишите в поддержку</a>
     </div>`;
   // Повторный вызов (переключение вкладок) меняет только панель, 3D-сцена остаётся
@@ -559,9 +601,9 @@ function renderAuth(mode = "login") {
         <h1>Знакомства, где общее находится сразу</h1>
         <p>Отметьте, что любите, и мы покажем людей рядом с похожими интересами.</p>
         <div class="hero-links">
-          ${state.config.demo_enabled ? `<button class="chip hot" data-demo>Демо без регистрации</button>` : ""}
+          ${state.config.demo_enabled && !state.config.telegram_only ? `<button class="chip hot" data-demo>Демо без регистрации</button>` : ""}
           <a class="chip" href="#/guide">Как это работает</a>
-          ${state.config.telegram_bot_username && !tgApp()?.initData ? `<a class="chip tg-chip" href="https://t.me/${encodeURIComponent(state.config.telegram_bot_username)}" target="_blank" rel="noopener">${icons.send} Перейти в Telegram</a>` : ""}
+          ${state.config.telegram_bot_username && !tgApp()?.initData && !state.config.telegram_only ? `<a class="chip tg-chip" href="https://t.me/${encodeURIComponent(state.config.telegram_bot_username)}" target="_blank" rel="noopener">${icons.send} Перейти в Telegram</a>` : ""}
         </div>
         <div class="hero-foot"><a href="#/help">Поддержка</a><a href="#/ads">Реклама в COFI</a><span class="lang-pick" translate="no">${[["ru", "RU"], ["uk", "UK"], ["en", "EN"]].map(([k, l]) => `<button class="lang-toggle${getLang() === k ? " on" : ""}" data-lang-set="${k}" aria-pressed="${getLang() === k}">${l}</button>`).join("")}</span></div>
       </div>
@@ -610,6 +652,7 @@ ${sheet}`, { nav: false, cls: "auth" });
           return;
         }
         state.me = r;
+        if (adminOnly && r.is_admin) { location.href = "/admin"; return; }
         afterLogin();
         go("#/feed");
       }
@@ -764,6 +807,7 @@ function renderLoginCode(email, devCode) {
     err.hidden = true;
     try {
       state.me = await api.post("/api/auth/login/verify", { email, code });
+      if (state.config.telegram_only && !inTelegram() && state.me.is_admin) { location.href = "/admin"; return; }
       afterLogin();
       go("#/feed");
     } catch (ex) {

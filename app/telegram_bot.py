@@ -142,6 +142,11 @@ HELP_TEXT = (
 DESCRIPTION = (f"Вход в {settings.app_name} без почты и пароля. Нажмите «Войти через Telegram» на сайте, "
                "затем «Запустить» здесь и «✅ Войти».")
 SHORT_DESCRIPTION = f"Вход в {settings.app_name}: знакомства и дружба по интересам"
+if settings.telegram_only:  # сайт закрыт — бот ведёт только в мини-приложение
+    from .bot_i18n import HELP_TG_RU as HELP_TEXT  # noqa: F811
+    DESCRIPTION = (f"{settings.app_name} — знакомства и дружба по общим интересам прямо в Telegram. "
+                   f"Нажмите «Запустить», а затем «Открыть {settings.app_name}».")
+    SHORT_DESCRIPTION = f"{settings.app_name}: знакомства и дружба по интересам в Telegram"
 
 
 def _site_button() -> dict:
@@ -149,6 +154,10 @@ def _site_button() -> dict:
     url = settings.base_url
     if not url.startswith("https://") or "localhost" in url or "127.0.0.1" in url:
         return {}
+    if settings.telegram_only:  # сайт закрыт: только мини-приложение
+        return {"reply_markup": {"inline_keyboard": [
+            [{"text": f"🚀 Открыть {settings.app_name}", "web_app": {"url": url.rstrip("/") + "/"}}],
+        ]}}
     # Первая кнопка — сайт в обычном браузере (Chrome, Safari), вторая — мини-приложение внутри Telegram
     return {"reply_markup": {"inline_keyboard": [
         [{"text": f"🌐 Открыть {settings.app_name} в браузере", "url": url}],
@@ -178,16 +187,17 @@ def setup_profile() -> None:
 
     for method, payload in [
         ("setMyCommands", {"commands": [
-            {"command": "start", "description": "Как войти на сайт"},
+            {"command": "start", "description": f"Открыть {settings.app_name}" if settings.telegram_only else "Как войти на сайт"},
             {"command": "help", "description": "Помощь"},
         ]}),
         ("setMyDescription", {"description": DESCRIPTION}),
         ("setMyShortDescription", {"short_description": SHORT_DESCRIPTION}),
         # то же для украинского и английского Telegram (остальные языки видят русский вариант по умолчанию)
         *[(m, {**p, "language_code": code}) for code in ("uk", "en") for m, p in (
-            ("setMyCommands", {"commands": bot_i18n.COMMANDS[code]}),
-            ("setMyDescription", {"description": bot_i18n.DESCRIPTION[code]}),
-            ("setMyShortDescription", {"short_description": bot_i18n.SHORT_DESCRIPTION[code]}))],
+            ("setMyCommands", {"commands": (bot_i18n.COMMANDS_TG if settings.telegram_only else bot_i18n.COMMANDS)[code]}),
+            ("setMyDescription", {"description": (bot_i18n.DESCRIPTION_TG if settings.telegram_only else bot_i18n.DESCRIPTION)[code]}),
+            ("setMyShortDescription", {"short_description": (bot_i18n.SHORT_DESCRIPTION_TG if settings.telegram_only
+                                                             else bot_i18n.SHORT_DESCRIPTION)[code]}))],
     ]:
         try:
             api(method, payload)

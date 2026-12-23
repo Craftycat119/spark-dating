@@ -165,6 +165,31 @@ T[HELP_RU] = (
     "💬 A question, problem or idea? Just write a message here — it goes to support, and the reply will come to this chat.",
 )
 
+# Сайт закрыт (TELEGRAM_ONLY): COFI открывается только здесь, в Telegram
+HELP_TG_RU = (
+    f"Привет! Это {APP}: знакомства и дружба по общим интересам — прямо в Telegram.\n\n"
+    f"Нажмите кнопку «Открыть {APP}» ниже — анкета заполняется за пару минут, почта и пароль не нужны.\n\n"
+    "💬 Вопрос, проблема или предложение? Просто напишите сюда сообщение — оно попадёт в поддержку, ответ придёт в этот чат."
+)
+T[HELP_TG_RU] = (
+    f"Привіт! Це {APP}: знайомства та дружба за спільними інтересами — просто в Telegram.\n\n"
+    f"Натисніть кнопку «Відкрити {APP}» нижче — анкета заповнюється за кілька хвилин, пошта й пароль не потрібні.\n\n"
+    "💬 Запитання, проблема чи пропозиція? Просто напишіть сюди повідомлення — воно потрапить у підтримку, відповідь прийде в цей чат.",
+    f"Hi! This is {APP}: dating and friendship based on shared interests — right inside Telegram.\n\n"
+    f"Tap “Open {APP}” below — your profile takes a couple of minutes, no email or password needed.\n\n"
+    "💬 A question, problem or idea? Just write a message here — it goes to support, and the reply will come to this chat.",
+)
+T[f"🚀 Открыть {APP}"] = (f"🚀 Відкрити {APP}", f"🚀 Open {APP}")
+DESCRIPTION_TG = {
+    "uk": f"{APP} — знайомства та дружба за спільними інтересами просто в Telegram. Натисніть «Запустити», а потім «Відкрити {APP}».",
+    "en": f"{APP} — dating and friendship by shared interests, right inside Telegram. Tap “Start”, then “Open {APP}”.",
+}
+SHORT_DESCRIPTION_TG = {"uk": f"{APP}: знайомства та дружба за інтересами в Telegram", "en": f"{APP}: dating and friendship by interests in Telegram"}
+COMMANDS_TG = {
+    "uk": [{"command": "start", "description": f"Відкрити {APP}"}, {"command": "help", "description": "Допомога"}],
+    "en": [{"command": "start", "description": f"Open {APP}"}, {"command": "help", "description": "Help"}],
+}
+
 DESCRIPTION = {  # описание бота до /start — Telegram показывает его на языке приложения
     "uk": f"Вхід у {APP} без пошти й пароля. Натисніть «Увійти через Telegram» на сайті, потім «Запустити» тут і «✅ Увійти».",
     "en": f"Sign in to {APP} without email or password. Tap “Sign in with Telegram” on the website, then “Start” here and “✅ Sign in”.",

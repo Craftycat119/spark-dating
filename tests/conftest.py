@@ -13,6 +13,7 @@ os.environ["DEMO_ENABLED"] = "1"
 os.environ["LOGIN_EMAIL_CODE"] = "1"  # вход с кодом из письма тестируем включённым; выключенный — test_login_without_code  # демо тестируем включённым; выключенное — test_demo_disabled
 os.environ["CALLS_ENABLED"] = "1"  # звонки тестируем включёнными; выключенный режим — в test_security.py
 os.environ["CAPTCHA"] = "off"  # проверку на робота тестируем отдельно (test_captcha.py)
+os.environ["TELEGRAM_ONLY"] = "0"  # сайт по почте тестируем открытым; закрытый — test_telegram_only.py
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
